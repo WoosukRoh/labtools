@@ -121,6 +121,37 @@
     flex: 1;
   }
 
+  /* Sync Status Banner */
+  .sync-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 14px;
+    margin-bottom: 16px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .sync-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+  }
+  .sync-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #94a3b8;
+    display: inline-block;
+  }
+  .sync-dot.live { background: #10b981; }
+  .sync-dot.loading { background: #f59e0b; }
+
   /* Toolbar */
   .toolbar {
     display: flex;
@@ -409,6 +440,13 @@
 </header>
 
 <main class="container">
+  <div class="sync-bar">
+    <div class="sync-status">
+      <span class="sync-dot" id="syncDot"></span>
+      <span id="syncText">GitHub tools/ 폴더 자동 스캔 대기 중...</span>
+    </div>
+    <button type="button" class="btn btn-outline" id="btnRefreshTools" style="padding:4px 10px;font-size:12px;">🔄 tools/ 다시 불러오기</button>
+  </div>
   <div class="toolbar">
     <div class="filter-pills" id="categoryPills"></div>
     <div class="search-box">
@@ -421,7 +459,7 @@
 </main>
 
 <footer class="footer">
-  GitHub Pages 정적 호스팅 · 새 HTML 분석 파일을 <code>tools/</code> 폴더에 올린 뒤 카드를 추가하고 <code>index.html</code>을 덮어쓰면 자동 반영됩니다.
+  GitHub Pages 자동 연동 · 저장소의 <code>tools/</code> 폴더에 새 HTML 파일을 올리면 <code>index.html</code> 수정 없이 자동으로 카드가 생성됩니다.
 </footer>
 
 <!-- Add Tool Modal -->
@@ -671,7 +709,98 @@
     showToast('현재 목록이 반영된 index.html을 저장했습니다.', 'success');
   });
 
+  function detectGitHubRepo() {
+    const host = (window.location.hostname || '').toLowerCase();
+    if (!host.endsWith('.github.io')) return null;
+    const owner = host.replace(/\.github\.io$/, '');
+    const parts = (window.location.pathname || '/').split('/').filter(Boolean);
+    const repo = parts.length > 0 && !parts[0].includes('.') ? parts[0] : `${owner}.github.io`;
+    return { owner, repo };
+  }
+
+  function prettifyFilename(fname) {
+    return fname
+      .replace(/\.html?$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function makeIconFromName(title) {
+    const words = title.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return words.slice(0, 3).map(w => w[0]).join('').toUpperCase();
+    }
+    return title.slice(0, 3).toUpperCase() || 'APP';
+  }
+
+  function setSyncUI(status, text) {
+    const dot = document.getElementById('syncDot');
+    const txt = document.getElementById('syncText');
+    if (dot) dot.className = 'sync-dot' + (status ? ' ' + status : '');
+    if (txt) txt.textContent = text;
+  }
+
+  async function syncGitHubToolsFolder(manual = false) {
+    const info = detectGitHubRepo();
+    if (!info) {
+      setSyncUI('', '로컬/미리보기 모드 · GitHub Pages에 올리면 같은 저장소의 tools/ 폴더를 자동 스캔합니다.');
+      if (manual) showToast('GitHub Pages 주소(*.github.io)에서 열면 tools/ 폴더를 자동으로 읽어옵니다.');
+      return;
+    }
+
+    setSyncUI('loading', `GitHub (${info.owner}/${info.repo}/tools) 폴더를 확인하는 중...`);
+    try {
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/contents/tools`;
+      const res = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
+      if (res.status === 404) {
+        setSyncUI('', `저장소(${info.owner}/${info.repo})에 tools/ 폴더가 아직 없습니다. tools/ 폴더에 HTML 파일을 올려주세요.`);
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const items = await res.json();
+      if (!Array.isArray(items)) return;
+
+      const htmlFiles = items.filter(it => it.type === 'file' && /\.html?$/i.test(it.name) && it.name.toLowerCase() !== 'index.html');
+      let addedCount = 0;
+
+      for (const file of htmlFiles) {
+        const expectedPath = `./tools/${file.name}`;
+        const exists = state.tools.some(t => {
+          const norm = decodeURIComponent(String(t.path || '')).replace(/^\.\//, '').toLowerCase();
+          return norm === `tools/${file.name.toLowerCase()}` || norm.endsWith(`/${file.name.toLowerCase()}`);
+        });
+        if (!exists) {
+          const title = prettifyFilename(file.name);
+          state.tools.push({
+            id: 'gh-' + file.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            title,
+            path: `./tools/${encodeURIComponent(file.name)}`,
+            category: '자동 감지',
+            icon: makeIconFromName(title),
+            color: ICON_COLORS[state.tools.length % ICON_COLORS.length],
+            desc: 'GitHub 저장소의 tools/ 폴더에서 자동으로 인식된 분석 프로그램입니다.',
+            tags: ['HTML', 'Auto']
+          });
+          addedCount++;
+        }
+      }
+
+      renderAll();
+      setSyncUI('live', `GitHub tools/ 자동 연동됨 · ${htmlFiles.length}개 HTML 파일 감지 (${info.owner}/${info.repo})`);
+      if (manual) {
+        showToast(addedCount > 0 ? `새 분석 프로그램 ${addedCount}개를 추가했습니다.` : `tools/ 폴더의 ${htmlFiles.length}개 파일이 모두 최신 상태입니다.`, 'success');
+      }
+    } catch (err) {
+      setSyncUI('', 'GitHub tools/ 자동 조회에 실패했습니다. 기본 등록된 목록을 표시합니다.');
+      if (manual) showToast('GitHub 폴더 조회 중 오류가 발생했습니다.');
+    }
+  }
+
+  document.getElementById('btnRefreshTools').addEventListener('click', () => syncGitHubToolsFolder(true));
+
   renderAll();
+  syncGitHubToolsFolder(false);
 })();
 </script>
 </body>
