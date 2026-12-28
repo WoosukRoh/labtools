@@ -1,0 +1,2922 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SR-LAB ASR / PPI Analyzer</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-light: #64748b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --accent: #0d9488;
+    --danger: #e11d48;
+    --danger-soft: #fff1f2;
+    --warn: #d97706;
+    --warn-soft: #fffbeb;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .topbar {
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #3b82f6, #06b6d4);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 14px;
+    color: #fff;
+    letter-spacing: -0.5px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+  .brand-sub {
+    font-size: 11.5px;
+    color: #94a3b8;
+  }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-teal { background: var(--accent); color: #fff; }
+  .btn-teal:hover:not(:disabled) { background: #0f766e; }
+  .btn-dark { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+  .btn-dark:hover:not(:disabled) { background: #334155; color: #fff; }
+  .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+  .btn-outline:hover:not(:disabled) { background: var(--surface-2); border-color: #94a3b8; }
+  .btn-ghost { background: transparent; color: var(--text-muted); padding: 5px 9px; font-size: 12px; }
+  .btn-ghost:hover:not(:disabled) { background: #e2e8f0; color: var(--text); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-danger-ghost { background: transparent; color: var(--danger); padding: 4px 8px; font-size: 12px; }
+  .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
+
+  /* Layout */
+  .app-layout {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 18px;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 18px 20px 32px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .app-layout {
+      grid-template-columns: 1fr;
+      padding: 14px;
+    }
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .card-body { padding: 14px 16px; }
+
+  /* Sidebar */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Dropzone */
+  .dropzone {
+    border: 2px dashed #93c5fd;
+    background: var(--primary-soft);
+    border-radius: var(--radius-sm);
+    padding: 18px 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--primary);
+    background: #dbeafe;
+  }
+  .dropzone-icon { font-size: 26px; margin-bottom: 4px; }
+  .dropzone-title { font-size: 13.5px; font-weight: 700; color: #1e40af; word-break: keep-all; }
+  .dropzone-sub { font-size: 11.5px; color: #475569; margin-top: 3px; }
+  .file-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .file-actions .btn { flex: 1; }
+  .loaded-files {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .file-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  .file-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .file-chip-meta { font-size: 11px; color: var(--text-light); flex-shrink: 0; }
+
+  /* Settings form */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  select, input[type="text"] {
+    width: 100%;
+    padding: 6px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--surface);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  select:focus, input[type="text"]:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+
+  /* Chamber / Subject list */
+  .subject-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .subject-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 410px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .subject-item {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 10px;
+    background: var(--surface-2);
+    transition: all 0.15s;
+  }
+  .subject-item.inactive {
+    opacity: 0.55;
+    background: #f1f5f9;
+  }
+  .subject-row-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .subject-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .subject-check input { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }
+  .color-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .badge-blue { background: #dbeafe; color: #1d4ed8; }
+  .badge-warn { background: var(--warn-soft); color: #b45309; border: 1px solid #fde68a; }
+  .badge-teal { background: #ccfbf1; color: #0f766e; }
+  .subject-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .subject-inputs input {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .subject-meta {
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--text-light);
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  /* Main Workspace */
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-light);
+    letter-spacing: 0.1px;
+  }
+  .kpi-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 4px;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* Tabs */
+  .tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    padding: 6px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { background: var(--surface-2); color: var(--text); }
+  .tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Charts Grid */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 600px) {
+    .charts-grid { grid-template-columns: 1fr; }
+  }
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    padding: 8px 10px 12px;
+  }
+  .chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 0 16px 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+  }
+  .legend-item.draggable-chip {
+    cursor: grab;
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+  .legend-item.draggable-chip:hover {
+    border-color: #93c5fd;
+    background: var(--primary-soft);
+  }
+  .legend-item.dragging { opacity: 0.4; cursor: grabbing; }
+  .legend-item.drag-over {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+  }
+  .drag-grip {
+    color: #94a3b8;
+    font-size: 11px;
+    letter-spacing: -1px;
+    margin-right: 1px;
+  }
+  .legend-hint {
+    width: 100%;
+    font-size: 11px;
+    color: var(--text-light);
+    margin-top: 2px;
+  }
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    width: 100%;
+  }
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.data-table th {
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-weight: 700;
+    font-size: 12px;
+    text-align: right;
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+  }
+  table.data-table th:first-child { text-align: left; }
+  table.data-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+    white-space: nowrap;
+  }
+  table.data-table td:first-child {
+    text-align: left;
+    font-weight: 700;
+    color: var(--text);
+  }
+  table.data-table tbody tr:hover { background: #f8fafc; }
+  table.data-table tr.summary-row td {
+    background: #eff6ff;
+    font-weight: 700;
+    border-top: 2px solid #bfdbfe;
+  }
+  table.data-table tr.summary-sub td {
+    background: #f8fafc;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  .formula-bar {
+    padding: 10px 16px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .formula-code {
+    font-family: var(--mono);
+    background: #e2e8f0;
+    color: #0f172a;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 12px;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: rgba(15, 23, 42, 0.94);
+    color: #f8fafc;
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.45;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    max-width: 260px;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip-title { font-weight: 700; margin-bottom: 2px; color: #93c5fd; }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toast {
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+    animation: slideUp 0.2s ease;
+  }
+  .toast.error { background: #be123c; }
+  .toast.success { background: #0f766e; }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 56px 24px;
+    color: var(--text-muted);
+  }
+  .empty-state h3 { font-size: 16px; color: var(--text); margin-bottom: 6px; }
+
+  /* Checkbox inline */
+  .inline-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .inline-toggle input { accent-color: var(--primary); cursor: pointer; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">PPI</div>
+    <div>
+      <div class="brand-title">SR-LAB ASR / PPI Analyzer</div>
+      <div class="brand-sub">Windows 오프라인 지원 · 챔버별 ASR 평균 &amp; PPI(%) 자동 분석</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button type="button" class="btn btn-teal" id="btnExportXlsx">Excel 결과 내보내기 (.xlsx)</button>
+    <button type="button" class="btn btn-dark" id="btnExportCsv">CSV 저장</button>
+  </div>
+</header>
+
+<div class="app-layout">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <!-- File Upload Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">1. SR-LAB 데이터 불러오기</div>
+      </div>
+      <div class="card-body">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0">
+          <div class="dropzone-icon">📂</div>
+          <div class="dropzone-title">Excel (.xlsx) / CSV 파일 드래그 또는 클릭</div>
+          <div class="dropzone-sub">여러 파일 동시 선택 가능 · .accdb는 SR-LAB에서 Excel로 변환 후 사용</div>
+          <input type="file" id="fileInput" accept=".xlsx,.csv,.tsv,.txt,.accdb" multiple hidden>
+        </div>
+        <div class="file-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="btnClearAll">전체 초기화</button>
+        </div>
+        <div class="loaded-files" id="loadedFilesList"></div>
+      </div>
+    </div>
+
+    <!-- Analysis Options Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">2. 분석 및 그래프 설정</div>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="selMetric">분석 지표</label>
+            <select id="selMetric">
+              <option value="mV_Max" selected>mV_Max (기본)</option>
+              <option value="mV_Avg">mV_Avg</option>
+              <option value="T_Max">T_Max (ms)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="selBaseline">PPI 기준 자극 (Pulse)</label>
+            <select id="selBaseline"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="selPlotMode">그래프 표시 방식</label>
+            <select id="selPlotMode">
+              <option value="overlay" selected>개체 + 그룹 평균</option>
+              <option value="individual">개체별 비교</option>
+              <option value="group">그룹 평균 ± 오차</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="selErrorBar">오차 막대</label>
+            <select id="selErrorBar">
+              <option value="sem" selected>SEM (표준오차)</option>
+              <option value="sd">SD (표준편차)</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="selTrim">반복 Trial 평균 방식</label>
+            <select id="selTrim">
+              <option value="none" selected>전체 Trial 산술평균 (표준)</option>
+              <option value="trim1">최대·최소 각 1개 제외 평균 (이상치 완화)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chamber & Subject Management Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">3. 챔버 / 개체 관리 <span class="badge badge-blue" id="activeCountBadge">0 / 0</span></div>
+      </div>
+      <div class="card-body">
+        <div class="subject-toolbar">
+          <button type="button" class="btn btn-ghost" id="btnSelectAll">모두 선택</button>
+          <button type="button" class="btn btn-ghost" id="btnExcludeLow">빈 챔버(&lt;50mV) 제외</button>
+        </div>
+        <div class="subject-list" id="subjectList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main">
+    <!-- KPI Summary -->
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-bar" id="tabsBar">
+      <button type="button" class="tab-btn active" data-tab="charts">📊 ASR &amp; PPI 그래프</button>
+      <button type="button" class="tab-btn" data-tab="asrTable">📋 ASR 결과표 (dB별 mV)</button>
+      <button type="button" class="tab-btn" data-tab="ppiTable">📋 PPI 결과표 (개체별 %)</button>
+      <button type="button" class="tab-btn" data-tab="qc">🔬 Trial 품질 확인 (QC)</button>
+    </nav>
+
+    <!-- TAB 1: CHARTS -->
+    <section class="tab-panel active" id="panel-charts">
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="asrChartTitle">ASR Startle Response Curve</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btnDlAsrPng">PNG 저장</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnDlAsrSvg">SVG 저장</button>
+            </div>
+          </div>
+          <div class="chart-wrap" id="asrChartContainer"></div>
+          <div class="chart-legend" id="asrLegend"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="ppiChartTitle">Pre-Pulse Inhibition (PPI %)</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btnDlPpiPng">PNG 저장</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnDlPpiSvg">SVG 저장</button>
+            </div>
+          </div>
+          <div class="chart-wrap" id="ppiChartContainer"></div>
+          <div class="chart-legend" id="ppiLegend"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ASR TABLE -->
+    <section class="tab-panel" id="panel-asrTable">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">ASR 데시벨별 개체 평균 (<span id="asrTableMetricLabel">mV_Max</span>)</div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="inline-toggle">
+              <input type="checkbox" id="chkHeatmap" checked> 히트맵 음영
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="btnCopyAsr">Prism/Excel 복사</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="asrTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PPI TABLE -->
+    <section class="tab-panel" id="panel-ppiTable">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">개체별 Pre-Pulse Inhibition (PPI %) 분석표</div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnCopyPpi">Prism/Excel 복사</button>
+        </div>
+        <div class="formula-bar">
+          <div>계산식: <span class="formula-code" id="ppiFormulaText">PPI (%) = (1 − PPI_dB / ASR_120dB) × 100</span></div>
+          <div id="ppiBaselineNote"></div>
+        </div>
+        <div class="table-wrap" id="ppiTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TRIAL QC -->
+    <section class="tab-panel" id="panel-qc">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">개체별 Raw Trial 분포 및 Habituation 확인</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label class="form-label" for="selQcSubject" style="margin:0;">개체 선택:</label>
+            <select id="selQcSubject" style="width:220px;"></select>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="charts-grid">
+            <div>
+              <div style="font-size:13px;font-weight:700;margin-bottom:6px;color:#334155;">자극 조건별 개별 Trial 분포 (10회 반복)</div>
+              <div id="qcScatterContainer"></div>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:700;margin-bottom:6px;color:#334155;">기준 자극 (Pulse-Alone) Trial 순서별 추이 (Habituation)</div>
+              <div id="qcHabContainer"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Colorblind-safe scientific palette
+  const PALETTE = [
+    '#2563eb', '#e11d48', '#0d9488', '#d97706',
+    '#7c3aed', '#059669', '#db2777', '#4f46e5',
+    '#0284c7', '#ea580c', '#65a30d', '#9333ea'
+  ];
+
+  // Application State
+  const state = {
+    files: [],       // [{ id, name, rowCount }]
+    subjects: [],    // [{ key, fileId, fileName, chamberId, name, group, active, color, trials: [...] }]
+    metric: 'mV_Max',
+    baselineDb: 120,
+    plotMode: 'overlay',
+    errorBar: 'sem',
+    trimMode: 'none',
+    heatmap: true,
+    activeTab: 'charts',
+    qcSubjectKey: null,
+    groupOrder: [],
+    groupColors: {}
+  };
+
+  let nextFileSeq = 1;
+
+  // ==================== UTILITIES ====================
+  function showToast(msg, type = 'info') {
+    const c = document.getElementById('toastContainer');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type === 'error' ? ' error' : type === 'success' ? ' success' : '');
+    el.textContent = msg;
+    c.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; }, 2800);
+    setTimeout(() => el.remove(), 3100);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeXml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  function fmt(val, dec = 1) {
+    if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+    return val.toFixed(dec);
+  }
+
+  function calcStats(arr, trimMode = 'none') {
+    const clean = arr.filter(v => Number.isFinite(v));
+    if (clean.length === 0) return { mean: null, sd: null, sem: null, n: 0, values: [] };
+    let used = clean.slice();
+    if (trimMode === 'trim1' && used.length >= 4) {
+      used.sort((a, b) => a - b);
+      used = used.slice(1, used.length - 1);
+    }
+    const n = used.length;
+    const mean = used.reduce((s, v) => s + v, 0) / n;
+    let sd = 0;
+    if (n > 1) {
+      const variance = used.reduce((s, v) => s + (v - mean) * (v - mean), 0) / (n - 1);
+      sd = Math.sqrt(variance);
+    }
+    const sem = n > 1 ? sd / Math.sqrt(n) : 0;
+    return { mean, sd, sem, n, values: clean };
+  }
+
+  function inferGroupFromFilename(name) {
+    const base = name.replace(/\.[^.]+$/, '').replace(/\d{6,8}/g, '').replace(/[_-]+/g, ' ').trim();
+    return base || 'Group 1';
+  }
+
+  function parseTrialInfo(trialId, sessionId) {
+    const tid = String(trialId || '').trim();
+    const sid = String(sessionId || '').trim();
+    let m = tid.match(/^asr[\s_-]*(\d+(?:\.\d+)?)/i);
+    if (m) return { type: 'ASR', dB: parseFloat(m[1]), label: tid };
+    m = tid.match(/^ppi[\s_-]*(\d+(?:\.\d+)?)/i);
+    if (m) return { type: 'PPI', dB: parseFloat(m[1]), label: tid };
+
+    // Fallback using Session_ID + numeric extraction
+    const numMatch = tid.match(/(\d+(?:\.\d+)?)/);
+    if (numMatch) {
+      if (/ppi/i.test(sid) || /ppi/i.test(tid)) return { type: 'PPI', dB: parseFloat(numMatch[1]), label: tid };
+      if (/asr/i.test(sid) || /asr/i.test(tid) || /pulse/i.test(tid)) return { type: 'ASR', dB: parseFloat(numMatch[1]), label: tid };
+    }
+    return { type: 'OTHER', dB: null, label: tid };
+  }
+
+  function extractSessionSet(sessionId) {
+    const raw = String(sessionId || '').trim();
+    if (!raw) return '1';
+    const stripped = raw
+      .replace(/(?:asr|ppi)/gi, '')
+      .replace(/^[\s_-]+|[\s_-]+$/g, '')
+      .replace(/[\s_-]{2,}/g, '_');
+    return stripped || '1';
+  }
+
+  function naturalCompare(a, b) {
+    return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  // ==================== PURE-JS XLSX PARSER (OFFLINE) ====================
+  function colLettersToIndex(letters) {
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+      idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  }
+
+  async function inflateRaw(u8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('브라우저가 DecompressionStream을 지원하지 않습니다. 최신 Edge/Chrome을 사용해 주세요.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([u8]).stream().pipeThrough(ds);
+    const buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  async function unzipEntries(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const view = new DataView(arrayBuffer);
+
+    // Find End of Central Directory (0x06054b50)
+    let eocdOffset = -1;
+    const minPos = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minPos; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset === -1) throw new Error('유효한 .xlsx (ZIP) 파일이 아닙니다.');
+
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    const cdOffset = view.getUint32(eocdOffset + 16, true);
+    const decoder = new TextDecoder('utf-8');
+
+    const entries = new Map();
+    let ptr = cdOffset;
+    for (let i = 0; i < totalEntries; i++) {
+      if (view.getUint32(ptr, true) !== 0x02014b50) break;
+      const method = view.getUint16(ptr + 10, true);
+      const compSize = view.getUint32(ptr + 20, true);
+      const nameLen = view.getUint16(ptr + 28, true);
+      const extraLen = view.getUint16(ptr + 30, true);
+      const commentLen = view.getUint16(ptr + 32, true);
+      const localOffset = view.getUint32(ptr + 42, true);
+      const name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+      entries.set(name, { method, compSize, localOffset });
+      ptr += 46 + nameLen + extraLen + commentLen;
+    }
+
+    async function readText(name) {
+      const entry = entries.get(name);
+      if (!entry) return null;
+      const lo = entry.localOffset;
+      const fnameLen = view.getUint16(lo + 26, true);
+      const extraLen = view.getUint16(lo + 28, true);
+      const dataStart = lo + 30 + fnameLen + extraLen;
+      const raw = bytes.subarray(dataStart, dataStart + entry.compSize);
+      const out = entry.method === 0 ? raw : await inflateRaw(raw);
+      return decoder.decode(out);
+    }
+
+    return { entries, readText };
+  }
+
+  async function parseXlsxBuffer(arrayBuffer) {
+    const zip = await unzipEntries(arrayBuffer);
+    const domParser = new DOMParser();
+
+    // 1. Shared Strings
+    const sharedStrings = [];
+    const ssXml = await zip.readText('xl/sharedStrings.xml');
+    if (ssXml) {
+      const doc = domParser.parseFromString(ssXml, 'application/xml');
+      const siNodes = doc.getElementsByTagName('si');
+      for (let i = 0; i < siNodes.length; i++) {
+        const tNodes = siNodes[i].getElementsByTagName('t');
+        let text = '';
+        for (let j = 0; j < tNodes.length; j++) text += tNodes[j].textContent || '';
+        sharedStrings.push(text);
+      }
+    }
+
+    // 2. Collect candidate worksheet paths (prefer SR_LAB / Data sheets first)
+    const sheetCandidates = [];
+    const wbXml = await zip.readText('xl/workbook.xml');
+    const relsXml = await zip.readText('xl/_rels/workbook.xml.rels');
+    if (wbXml && relsXml) {
+      const wbDoc = domParser.parseFromString(wbXml, 'application/xml');
+      const relDoc = domParser.parseFromString(relsXml, 'application/xml');
+      const relMap = {};
+      const rels = relDoc.getElementsByTagName('Relationship');
+      for (let i = 0; i < rels.length; i++) {
+        relMap[rels[i].getAttribute('Id')] = rels[i].getAttribute('Target');
+      }
+      const sheets = wbDoc.getElementsByTagName('sheet');
+      for (let i = 0; i < sheets.length; i++) {
+        const sName = sheets[i].getAttribute('name') || '';
+        const rid = sheets[i].getAttribute('r:id') || sheets[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+        if (rid && relMap[rid]) {
+          let target = relMap[rid].replace(/^\/+/, '');
+          if (!target.startsWith('xl/')) target = 'xl/' + target;
+          if (zip.entries.has(target)) {
+            sheetCandidates.push({ name: sName, path: target, priority: /sr.?lab|data|raw/i.test(sName) ? 0 : 1 });
+          }
+        }
+      }
+    }
+    if (sheetCandidates.length === 0) {
+      for (const k of zip.entries.keys()) {
+        if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(k)) {
+          sheetCandidates.push({ name: k, path: k, priority: 1 });
+        }
+      }
+    }
+    if (sheetCandidates.length === 0) throw new Error('엑셀 워크시트를 찾을 수 없습니다.');
+    sheetCandidates.sort((a, b) => a.priority - b.priority);
+
+    async function readSheetMatrix(sheetPath) {
+      const sheetXml = await zip.readText(sheetPath);
+      const sDoc = domParser.parseFromString(sheetXml, 'application/xml');
+      const rowNodes = sDoc.getElementsByTagName('row');
+      const matrix = [];
+      for (let r = 0; r < rowNodes.length; r++) {
+        const cNodes = rowNodes[r].getElementsByTagName('c');
+        const rowArr = [];
+        for (let c = 0; c < cNodes.length; c++) {
+          const cell = cNodes[c];
+          const ref = cell.getAttribute('r') || '';
+          const colMatch = ref.match(/^([A-Z]+)/i);
+          const colIdx = colMatch ? colLettersToIndex(colMatch[1].toUpperCase()) : c;
+          const t = cell.getAttribute('t');
+          let val = '';
+          if (t === 's') {
+            const vNode = cell.getElementsByTagName('v')[0];
+            const sIdx = vNode ? parseInt(vNode.textContent, 10) : -1;
+            val = sIdx >= 0 && sIdx < sharedStrings.length ? sharedStrings[sIdx] : '';
+          } else if (t === 'inlineStr') {
+            const tNodes = cell.getElementsByTagName('t');
+            for (let j = 0; j < tNodes.length; j++) val += tNodes[j].textContent || '';
+          } else {
+            const vNode = cell.getElementsByTagName('v')[0];
+            val = vNode ? vNode.textContent : '';
+          }
+          rowArr[colIdx] = val;
+        }
+        if (rowArr.some(v => v !== undefined && String(v).trim() !== '')) {
+          matrix.push(rowArr);
+        }
+      }
+      return matrix;
+    }
+
+    let firstMatrix = null;
+    for (const cand of sheetCandidates) {
+      const m = await readSheetMatrix(cand.path);
+      if (!firstMatrix && m.length > 0) firstMatrix = m;
+      if (findHeaderRowIndex(m) !== -1) return m;
+    }
+    return firstMatrix || [];
+  }
+
+  function parseCsvText(text) {
+    const clean = text.replace(/^\uFEFF/, '');
+    const firstLine = clean.split(/\r?\n/)[0] || '';
+    const delim = firstLine.includes('\t') ? '\t' : ',';
+    const rows = [];
+    let cur = [], field = '', inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"' && clean[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else field += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === delim) { cur.push(field); field = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && clean[i + 1] === '\n') i++;
+          cur.push(field);
+          if (cur.some(v => v.trim() !== '')) rows.push(cur);
+          cur = []; field = '';
+        } else field += ch;
+      }
+    }
+    if (field.length > 0 || cur.length > 0) {
+      cur.push(field);
+      if (cur.some(v => v.trim() !== '')) rows.push(cur);
+    }
+    return rows;
+  }
+
+  // ==================== DATA INGESTION ====================
+  function normHeader(v) {
+    return String(v || '').trim().toLowerCase().replace(/[\s_\-()#]+/g, '');
+  }
+
+  const MV_MAX_ALIASES = ['mvmax', 'vmax', 'maxmv', 'startlemax', 'peakmv', 'max'];
+  const TRIAL_ID_ALIASES = ['trialid', 'trialname', 'trialtype', 'stimulus', 'stimid', 'condition', 'trialcode'];
+  const TRIAL_NUM_ALIASES = ['trialnum', 'trialno', 'trialnumber', 'trial'];
+  const CHAMBER_ALIASES = ['chamberid', 'chamber', 'boxid', 'box', 'enclosure', 'encl'];
+  const CHANNEL_ALIASES = ['channelid', 'channel', 'ch', 'chan'];
+  const SESSION_ALIASES = ['sessionid', 'session', 'runid', 'run'];
+  const SUBJECT_ALIASES = ['subjectid', 'subject', 'animalid', 'animal', 'mouseid'];
+  const GROUP_ALIASES = ['groupid', 'group', 'genotype', 'treatment'];
+  const VSTART_ALIASES = ['vstart', 'mvstart', 'startmv'];
+  const TMAX_ALIASES = ['tmax', 'timemax'];
+  const MVAVG_ALIASES = ['mvavg', 'vavg', 'avgmv', 'mvmean', 'vmean'];
+
+  function findHeaderRowIndex(matrix) {
+    if (!matrix || matrix.length < 2) return -1;
+    const scanLimit = Math.min(30, matrix.length);
+    for (let i = 0; i < scanLimit; i++) {
+      const row = matrix[i];
+      if (!row) continue;
+      const norms = row.map(normHeader);
+      const hasMvMax = norms.some(h => MV_MAX_ALIASES.includes(h));
+      const hasContext = norms.some(h =>
+        TRIAL_ID_ALIASES.includes(h) ||
+        SESSION_ALIASES.includes(h) ||
+        CHAMBER_ALIASES.includes(h) ||
+        CHANNEL_ALIASES.includes(h) ||
+        TRIAL_NUM_ALIASES.includes(h)
+      );
+      if (hasMvMax && hasContext) return i;
+    }
+    return -1;
+  }
+
+  function ingestMatrix(fileName, matrix) {
+    if (!matrix || matrix.length < 2) {
+      throw new Error('데이터 행이 비어 있습니다.');
+    }
+    const headerIdx = findHeaderRowIndex(matrix);
+    if (headerIdx === -1) {
+      const sampleCols = (matrix[0] || []).filter(Boolean).slice(0, 8).join(', ');
+      throw new Error(`SR-LAB 헤더(mV Max 등)를 찾을 수 없습니다. (첫 행: ${sampleCols || '비어 있음'})`);
+    }
+
+    const headers = matrix[headerIdx].map(normHeader);
+    const idx = (aliases) => {
+      for (const a of aliases) {
+        const p = headers.indexOf(a);
+        if (p !== -1) return p;
+      }
+      return -1;
+    };
+
+    const iTrialNum = idx(TRIAL_NUM_ALIASES);
+    let iTrialId = idx(TRIAL_ID_ALIASES);
+    const iChamber = idx(CHAMBER_ALIASES);
+    const iChannel = idx(CHANNEL_ALIASES);
+    const iSession = idx(SESSION_ALIASES);
+    const iSubject = idx(SUBJECT_ALIASES);
+    const iGroup = idx(GROUP_ALIASES);
+    const iVStart = idx(VSTART_ALIASES);
+    const iMvMax = idx(MV_MAX_ALIASES);
+    const iTMax = idx(TMAX_ALIASES);
+    const iMvAvg = idx(MVAVG_ALIASES);
+
+    // Fallback: auto-detect Trial_ID column by scanning values for ASR/PPI tokens
+    if (iTrialId === -1) {
+      const colScores = new Map();
+      const maxCheck = Math.min(matrix.length, headerIdx + 40);
+      for (let r = headerIdx + 1; r < maxCheck; r++) {
+        const row = matrix[r] || [];
+        for (let c = 0; c < row.length; c++) {
+          if (c === iSession || c === iMvMax) continue;
+          const v = String(row[c] ?? '').trim();
+          if (/^(?:asr|ppi)[\s_-]*\d+/i.test(v)) {
+            colScores.set(c, (colScores.get(c) || 0) + 1);
+          }
+        }
+      }
+      let bestCol = -1, bestScore = 0;
+      for (const [c, sc] of colScores.entries()) {
+        if (sc > bestScore) { bestScore = sc; bestCol = c; }
+      }
+      if (bestCol !== -1) iTrialId = bestCol;
+    }
+
+    if (iMvMax === -1 || iTrialId === -1) {
+      throw new Error('필수 열(mV Max 또는 ASR/PPI 자극 열)을 찾을 수 없습니다.');
+    }
+
+    // Pass 1: Collect valid parsed rows in original file order, grouped by session block
+    const rawRecords = [];
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      if (!row) continue;
+      const trialId = String(row[iTrialId] ?? '').trim();
+      if (!trialId) continue;
+
+      const mvMax = parseFloat(row[iMvMax]);
+      if (!Number.isFinite(mvMax)) continue;
+
+      const sessionId = iSession !== -1 ? String(row[iSession] ?? '').trim() : '';
+      const info = parseTrialInfo(trialId, sessionId);
+      if (info.type === 'OTHER') continue;
+
+      const explicitChamber = iChamber !== -1 ? String(row[iChamber] ?? '').trim() : '';
+      const explicitChannel = iChannel !== -1 ? String(row[iChannel] ?? '').trim() : '';
+      const trialNumVal = iTrialNum !== -1 ? parseInt(row[iTrialNum], 10) : NaN;
+
+      rawRecords.push({
+        trialNum: Number.isFinite(trialNumVal) ? trialNumVal : null,
+        trialId,
+        sessionId,
+        type: info.type,
+        dB: info.dB,
+        chamberRaw: explicitChamber || explicitChannel,
+        rawSubj: iSubject !== -1 ? String(row[iSubject] ?? '').trim() : '',
+        rawGrp: iGroup !== -1 ? String(row[iGroup] ?? '').trim() : '',
+        V_Start: iVStart !== -1 ? (parseFloat(row[iVStart]) || 0) : 0,
+        mV_Max: mvMax,
+        T_Max: iTMax !== -1 ? (parseFloat(row[iTMax]) || 0) : 0,
+        mV_Avg: iMvAvg !== -1 ? (parseFloat(row[iMvAvg]) || 0) : 0
+      });
+    }
+
+    if (rawRecords.length === 0) {
+      throw new Error('ASR 또는 PPI Trial 데이터를 찾을 수 없습니다.');
+    }
+
+    // If Session_ID is completely absent, infer sequential ASR/PPI session sets
+    const hasExplicitSession = rawRecords.some(rec => rec.sessionId !== '');
+    if (!hasExplicitSession) {
+      let setIdx = 1;
+      let prevType = null;
+      for (const rec of rawRecords) {
+        if (prevType === 'PPI' && rec.type === 'ASR') setIdx++;
+        rec.sessionId = `${rec.type}${setIdx}`;
+        prevType = rec.type;
+      }
+    }
+
+    // Group rows by exact sessionId first (Priority 1: Session) to infer chamber/channel if missing
+    const bySessionOrder = new Map();
+    for (const rec of rawRecords) {
+      const sKey = rec.sessionId || `${rec.type}1`;
+      if (!bySessionOrder.has(sKey)) bySessionOrder.set(sKey, []);
+      bySessionOrder.get(sKey).push(rec);
+    }
+
+    for (const [, recs] of bySessionOrder.entries()) {
+      const hasChamberOrChannel = recs.some(r => r.chamberRaw !== '');
+      if (hasChamberOrChannel) {
+        let fallbackSeq = 1;
+        for (const r of recs) {
+          r.chamberId = r.chamberRaw || String(fallbackSeq++);
+          if (r.trialNum === null) r.trialNum = fallbackSeq;
+        }
+      } else {
+        // Priority 2 fallback: No Chamber_ID & No Channel_ID -> infer animal count from first repeated block
+        const hasTrialNum = recs.every(r => r.trialNum !== null);
+        if (hasTrialNum) {
+          const seenPerTrial = new Map();
+          for (const r of recs) {
+            const cnt = (seenPerTrial.get(r.trialNum) || 0) + 1;
+            seenPerTrial.set(r.trialNum, cnt);
+            r.chamberId = String(cnt);
+          }
+        } else {
+          // Count consecutive identical Trial_ID at the start of this session (e.g., 4x ASR_85 -> 4 mice)
+          const firstTid = recs[0].trialId;
+          let inferredCount = 0;
+          for (let k = 0; k < recs.length; k++) {
+            if (recs[k].trialId === firstTid) inferredCount++;
+            else break;
+          }
+          if (inferredCount < 1 || inferredCount > 16) inferredCount = 1;
+          for (let k = 0; k < recs.length; k++) {
+            recs[k].chamberId = String((k % inferredCount) + 1);
+            recs[k].trialNum = Math.floor(k / inferredCount) + 1;
+          }
+        }
+      }
+    }
+
+    const fileId = 'f_' + (nextFileSeq++);
+    const byUnit = new Map();
+    const sessionSetSet = new Set();
+    let validRows = 0;
+
+    for (const rec of rawRecords) {
+      const sessionSet = extractSessionSet(rec.sessionId);
+      sessionSetSet.add(sessionSet);
+      const unitKey = `${sessionSet}::${rec.chamberId}`;
+
+      const trialObj = {
+        trialNum: rec.trialNum || (validRows + 1),
+        trialId: rec.trialId,
+        sessionId: rec.sessionId,
+        sessionSet,
+        type: rec.type,
+        dB: rec.dB,
+        V_Start: rec.V_Start,
+        mV_Max: rec.mV_Max,
+        T_Max: rec.T_Max,
+        mV_Avg: rec.mV_Avg
+      };
+
+      if (!byUnit.has(unitKey)) {
+        byUnit.set(unitKey, {
+          sessionSet,
+          chamberId: rec.chamberId,
+          sessionIds: new Set(),
+          rawSubj: rec.rawSubj,
+          rawGrp: rec.rawGrp,
+          trials: []
+        });
+      }
+      const u = byUnit.get(unitKey);
+      if (rec.sessionId) u.sessionIds.add(rec.sessionId);
+      if (!u.rawSubj && rec.rawSubj) u.rawSubj = rec.rawSubj;
+      if (!u.rawGrp && rec.rawGrp) u.rawGrp = rec.rawGrp;
+      u.trials.push(trialObj);
+      validRows++;
+    }
+
+    if (validRows === 0) {
+      throw new Error('ASR 또는 PPI Trial 데이터를 찾을 수 없습니다.');
+    }
+
+    const sessionCount = sessionSetSet.size;
+    state.files.push({ id: fileId, name: fileName, rowCount: validRows, sessionCount });
+    const defaultGroup = inferGroupFromFilename(fileName);
+    const sortedEntries = Array.from(byUnit.values()).sort((a, b) => {
+      const sCmp = naturalCompare(a.sessionSet, b.sessionSet);
+      if (sCmp !== 0) return sCmp;
+      return naturalCompare(a.chamberId, b.chamberId);
+    });
+
+    const multiFilePrefix = state.files.length > 1 ? `${fileName.replace(/\.[^.]+$/, '').slice(0, 12)} ` : '';
+    const multiSession = sessionCount > 1;
+
+    for (const entry of sortedEntries) {
+      const color = PALETTE[state.subjects.length % PALETTE.length];
+      const sessionPairLabel = Array.from(entry.sessionIds).sort(naturalCompare).join('·') || `Set ${entry.sessionSet}`;
+      const defaultName = multiSession
+        ? `${multiFilePrefix}S${entry.sessionSet}-Ch${entry.chamberId}`
+        : `${multiFilePrefix}Ch ${entry.chamberId}`;
+      state.subjects.push({
+        key: `${fileId}_s_${entry.sessionSet}_ch_${entry.chamberId}`,
+        fileId,
+        fileName,
+        sessionSet: entry.sessionSet,
+        sessionLabel: sessionPairLabel,
+        chamberId: entry.chamberId,
+        name: entry.rawSubj || defaultName,
+        group: entry.rawGrp || defaultGroup,
+        active: true,
+        color,
+        trials: entry.trials
+      });
+    }
+
+    syncBaselineOptions();
+    if (!state.qcSubjectKey && state.subjects.length > 0) {
+      state.qcSubjectKey = state.subjects[0].key;
+    }
+    return { chambers: sortedEntries.length, sessions: sessionCount, rows: validRows };
+  }
+
+  function syncBaselineOptions() {
+    const asrDbs = getAllAsrDbs();
+    const sel = document.getElementById('selBaseline');
+    const prev = state.baselineDb;
+    sel.innerHTML = '';
+    if (asrDbs.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '120';
+      opt.textContent = '120 dB';
+      sel.appendChild(opt);
+      state.baselineDb = 120;
+      return;
+    }
+    for (const db of asrDbs) {
+      const opt = document.createElement('option');
+      opt.value = String(db);
+      opt.textContent = `ASR ${db} dB`;
+      sel.appendChild(opt);
+    }
+    if (asrDbs.includes(prev)) {
+      state.baselineDb = prev;
+    } else if (asrDbs.includes(120)) {
+      state.baselineDb = 120;
+    } else {
+      state.baselineDb = asrDbs[asrDbs.length - 1];
+    }
+    sel.value = String(state.baselineDb);
+  }
+
+  // ==================== ANALYSIS ENGINE ====================
+  function getAllAsrDbs() {
+    const set = new Set();
+    for (const s of state.subjects) {
+      for (const t of s.trials) {
+        if (t.type === 'ASR' && Number.isFinite(t.dB)) set.add(t.dB);
+      }
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }
+
+  function getAllPpiDbs() {
+    const set = new Set();
+    for (const s of state.subjects) {
+      for (const t of s.trials) {
+        if (t.type === 'PPI' && Number.isFinite(t.dB)) set.add(t.dB);
+      }
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }
+
+  function computeAnalysis() {
+    const asrDbs = getAllAsrDbs();
+    const ppiDbs = getAllPpiDbs();
+    const activeSubjects = state.subjects.filter(s => s.active);
+    const metric = state.metric;
+    const trim = state.trimMode;
+    const baseDb = state.baselineDb;
+
+    const subjectResults = new Map();
+    for (const s of state.subjects) {
+      const asrMap = {};
+      const ppiMap = {};
+      for (const db of asrDbs) {
+        const vals = s.trials.filter(t => t.type === 'ASR' && t.dB === db).map(t => t[metric]);
+        asrMap[db] = calcStats(vals, trim);
+      }
+      for (const db of ppiDbs) {
+        const vals = s.trials.filter(t => t.type === 'PPI' && t.dB === db).map(t => t[metric]);
+        ppiMap[db] = calcStats(vals, trim);
+      }
+      const baselineMean = asrMap[baseDb] ? asrMap[baseDb].mean : null;
+      const ppiPct = {};
+      const validPcts = [];
+      for (const db of ppiDbs) {
+        const pMean = ppiMap[db] ? ppiMap[db].mean : null;
+        if (baselineMean !== null && baselineMean > 0 && pMean !== null) {
+          const pct = (1 - pMean / baselineMean) * 100;
+          ppiPct[db] = pct;
+          validPcts.push(pct);
+        } else {
+          ppiPct[db] = null;
+        }
+      }
+      const meanPpiPct = validPcts.length > 0 ? validPcts.reduce((a, b) => a + b, 0) / validPcts.length : null;
+      const lowSignal = baselineMean !== null && baselineMean < 50;
+      subjectResults.set(s.key, { asrMap, ppiMap, baselineMean, ppiPct, meanPpiPct, lowSignal });
+    }
+
+    // Group aggregation (respecting user-defined groupOrder & stable group colors)
+    const presentGroups = [];
+    for (const s of activeSubjects) {
+      const g = (s.group || 'Default').trim() || 'Default';
+      if (!presentGroups.includes(g)) presentGroups.push(g);
+    }
+    state.groupOrder = state.groupOrder.filter(g => presentGroups.includes(g));
+    for (const g of presentGroups) {
+      if (!state.groupOrder.includes(g)) state.groupOrder.push(g);
+    }
+    const groupNames = state.groupOrder.slice();
+
+    const groups = groupNames.map((gName) => {
+      if (!state.groupColors[gName]) {
+        const usedCount = Object.keys(state.groupColors).length;
+        state.groupColors[gName] = PALETTE[usedCount % PALETTE.length];
+      }
+      const members = activeSubjects.filter(s => ((s.group || 'Default').trim() || 'Default') === gName);
+      const asrByDb = {};
+      for (const db of asrDbs) {
+        const means = members.map(m => subjectResults.get(m.key).asrMap[db]?.mean).filter(v => Number.isFinite(v));
+        asrByDb[db] = calcStats(means, 'none');
+      }
+      const ppiPctByDb = {};
+      const ppiRawByDb = {};
+      for (const db of ppiDbs) {
+        const pcts = members.map(m => subjectResults.get(m.key).ppiPct[db]).filter(v => Number.isFinite(v));
+        const raws = members.map(m => subjectResults.get(m.key).ppiMap[db]?.mean).filter(v => Number.isFinite(v));
+        ppiPctByDb[db] = calcStats(pcts, 'none');
+        ppiRawByDb[db] = calcStats(raws, 'none');
+      }
+      const baseMeans = members.map(m => subjectResults.get(m.key).baselineMean).filter(v => Number.isFinite(v));
+      const allPpiMeans = members.map(m => subjectResults.get(m.key).meanPpiPct).filter(v => Number.isFinite(v));
+      return {
+        name: gName,
+        color: state.groupColors[gName],
+        members,
+        asrByDb,
+        ppiPctByDb,
+        ppiRawByDb,
+        baselineStats: calcStats(baseMeans, 'none'),
+        overallPpiStats: calcStats(allPpiMeans, 'none')
+      };
+    });
+
+    // Overall across all active subjects
+    const overallAsr = {};
+    for (const db of asrDbs) {
+      const means = activeSubjects.map(m => subjectResults.get(m.key).asrMap[db]?.mean).filter(v => Number.isFinite(v));
+      overallAsr[db] = calcStats(means, 'none');
+    }
+    const overallPpiPct = {};
+    for (const db of ppiDbs) {
+      const pcts = activeSubjects.map(m => subjectResults.get(m.key).ppiPct[db]).filter(v => Number.isFinite(v));
+      overallPpiPct[db] = calcStats(pcts, 'none');
+    }
+    const overallBaseline = calcStats(activeSubjects.map(m => subjectResults.get(m.key).baselineMean).filter(v => Number.isFinite(v)), 'none');
+    const overallMeanPpi = calcStats(activeSubjects.map(m => subjectResults.get(m.key).meanPpiPct).filter(v => Number.isFinite(v)), 'none');
+
+    return { asrDbs, ppiDbs, activeSubjects, subjectResults, groups, overallAsr, overallPpiPct, overallBaseline, overallMeanPpi };
+  }
+
+  // ==================== TOOLTIP ====================
+  const tooltipEl = document.getElementById('tooltip');
+  function showTooltip(evt, title, lines) {
+    tooltipEl.innerHTML = `<div class="tooltip-title">${escapeHtml(title)}</div>` +
+      lines.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+    tooltipEl.classList.add('visible');
+    moveTooltip(evt);
+  }
+  function moveTooltip(evt) {
+    const pad = 14;
+    let x = evt.clientX + pad;
+    let y = evt.clientY + pad;
+    const rect = tooltipEl.getBoundingClientRect();
+    if (x + rect.width > window.innerWidth - 10) x = evt.clientX - rect.width - pad;
+    if (y + rect.height > window.innerHeight - 10) y = evt.clientY - rect.height - pad;
+    tooltipEl.style.left = x + 'px';
+    tooltipEl.style.top = y + 'px';
+  }
+  function hideTooltip() {
+    tooltipEl.classList.remove('visible');
+  }
+
+  // ==================== SVG CHART HELPERS ====================
+  function niceScale(minVal, maxVal, tickCount = 5) {
+    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+    if (minVal === maxVal) { maxVal = minVal + 10; }
+    const range = maxVal - minVal;
+    const roughStep = range / Math.max(1, tickCount - 1);
+    const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
+    const norm = roughStep / mag;
+    let step;
+    if (norm <= 1.2) step = 1 * mag;
+    else if (norm <= 2.5) step = 2 * mag;
+    else if (norm <= 5.5) step = 5 * mag;
+    else step = 10 * mag;
+
+    const niceMin = Math.floor(minVal / step) * step;
+    const niceMax = Math.ceil(maxVal / step) * step;
+    const ticks = [];
+    for (let v = niceMin; v <= niceMax + step * 0.001; v += step) {
+      ticks.push(Math.round(v * 1000) / 1000);
+    }
+    return { min: niceMin, max: niceMax, ticks };
+  }
+
+  function reorderGroup(fromName, toName) {
+    if (!fromName || !toName || fromName === toName) return;
+    const fromIdx = state.groupOrder.indexOf(fromName);
+    const toIdx = state.groupOrder.indexOf(toName);
+    if (fromIdx === -1 || toIdx === -1) return;
+    state.groupOrder.splice(fromIdx, 1);
+    state.groupOrder.splice(toIdx, 0, fromName);
+
+    // Sync state.subjects order to follow the new groupOrder (preserving relative order within each group)
+    const orderRank = new Map(state.groupOrder.map((g, i) => [g, i]));
+    const indexed = state.subjects.map((subj, idx) => ({ subj, idx }));
+    indexed.sort((a, b) => {
+      const ga = (a.subj.group || 'Default').trim() || 'Default';
+      const gb = (b.subj.group || 'Default').trim() || 'Default';
+      const ra = orderRank.has(ga) ? orderRank.get(ga) : 9999;
+      const rb = orderRank.has(gb) ? orderRank.get(gb) : 9999;
+      if (ra !== rb) return ra - rb;
+      return a.idx - b.idx;
+    });
+    state.subjects = indexed.map(x => x.subj);
+    renderAll();
+    showToast(`그룹 순서 변경: ${state.groupOrder.join(' → ')}`, 'success');
+  }
+
+  function reorderSubject(fromKey, toKey) {
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const fromIdx = state.subjects.findIndex(s => s.key === fromKey);
+    const toIdx = state.subjects.findIndex(s => s.key === toKey);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = state.subjects.splice(fromIdx, 1);
+    state.subjects.splice(toIdx, 0, moved);
+    renderAll();
+    showToast(`개체 순서를 변경했습니다 (${moved.name}).`, 'success');
+  }
+
+  function renderDraggableLegend(legendEl, legendItems, showBarHint = false) {
+    const groupCount = legendItems.filter(it => it.dragKind === 'group').length;
+    const subjCount = legendItems.filter(it => it.dragKind === 'subject').length;
+    const canDragAny = groupCount > 1 || subjCount > 1;
+
+    let html = legendItems.map(it => {
+      const draggable = (it.dragKind === 'group' && groupCount > 1) || (it.dragKind === 'subject' && subjCount > 1);
+      const attrs = draggable
+        ? ` class="legend-item draggable-chip" draggable="true" data-drag-kind="${escapeHtml(it.dragKind)}" data-drag-id="${escapeHtml(it.dragId)}" title="드래그하여 순서 변경"`
+        : ' class="legend-item"';
+      const grip = draggable ? '<span class="drag-grip">⋮⋮</span>' : '';
+      return `<span${attrs}>${grip}<span class="legend-swatch" style="background:${it.color};opacity:${it.dashed ? 0.55 : 1};"></span>${escapeHtml(it.label)}</span>`;
+    }).join('');
+
+    if (canDragAny) {
+      html += `<div class="legend-hint">↔ ${showBarHint ? '막대 또는 ' : ''}범례를 드래그하면 모든 그래프·표·Excel 순서가 함께 바뀝니다.</div>`;
+    }
+    legendEl.innerHTML = html;
+
+    let draggedKind = null;
+    let draggedId = null;
+    legendEl.querySelectorAll('.draggable-chip').forEach(chip => {
+      chip.addEventListener('dragstart', (e) => {
+        draggedKind = chip.getAttribute('data-drag-kind');
+        draggedId = chip.getAttribute('data-drag-id');
+        chip.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', draggedId);
+        }
+      });
+      chip.addEventListener('dragend', () => {
+        chip.classList.remove('dragging');
+        legendEl.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        draggedKind = null;
+        draggedId = null;
+      });
+      chip.addEventListener('dragover', (e) => {
+        if (!draggedKind || chip.getAttribute('data-drag-kind') !== draggedKind) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        chip.classList.add('drag-over');
+      });
+      chip.addEventListener('dragleave', () => {
+        chip.classList.remove('drag-over');
+      });
+      chip.addEventListener('drop', (e) => {
+        e.preventDefault();
+        chip.classList.remove('drag-over');
+        const targetKind = chip.getAttribute('data-drag-kind');
+        const targetId = chip.getAttribute('data-drag-id');
+        if (!draggedKind || targetKind !== draggedKind || !draggedId || draggedId === targetId) return;
+        if (draggedKind === 'group') reorderGroup(draggedId, targetId);
+        else if (draggedKind === 'subject') reorderSubject(draggedId, targetId);
+      });
+    });
+  }
+
+  function bindPpiBarDrag(container) {
+    const svg = container.querySelector('svg');
+    if (!svg) return;
+    const bars = Array.from(svg.querySelectorAll('.draggable-bar'));
+    if (bars.length < 2) return;
+
+    bars.forEach(bar => {
+      bar.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        const kind = bar.getAttribute('data-drag-kind');
+        const dragId = bar.getAttribute('data-drag-id');
+        const cat = bar.getAttribute('data-drag-cat');
+        if (!kind || !dragId) return;
+
+        const siblings = Array.from(svg.querySelectorAll(`.draggable-bar[data-drag-kind="${CSS.escape(kind)}"][data-drag-cat="${CSS.escape(cat)}"]`))
+          .map(el => {
+            const rect = el.getBoundingClientRect();
+            return {
+              el,
+              id: el.getAttribute('data-drag-id'),
+              cxScreen: rect.left + rect.width / 2,
+              svgX: parseFloat(el.getAttribute('x')) || 0,
+              svgW: parseFloat(el.getAttribute('width')) || 0
+            };
+          })
+          .sort((a, b) => a.cxScreen - b.cxScreen);
+
+        if (siblings.length < 2) return;
+
+        const startX = e.clientX;
+        let activeDrag = false;
+        let targetId = dragId;
+        let guideLine = null;
+
+        const onMove = (ev) => {
+          if (!activeDrag && Math.abs(ev.clientX - startX) < 6) return;
+          if (!activeDrag) {
+            activeDrag = true;
+            hideTooltip();
+            bar.style.opacity = '0.38';
+            document.body.style.cursor = 'grabbing';
+            guideLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            guideLine.setAttribute('y1', '24');
+            guideLine.setAttribute('y2', '318');
+            guideLine.setAttribute('stroke', '#2563eb');
+            guideLine.setAttribute('stroke-width', '3');
+            guideLine.setAttribute('stroke-dasharray', '5 4');
+            guideLine.setAttribute('pointer-events', 'none');
+            svg.appendChild(guideLine);
+          }
+
+          let nearest = siblings[0];
+          let minDist = Infinity;
+          for (const sib of siblings) {
+            const d = Math.abs(ev.clientX - sib.cxScreen);
+            if (d < minDist) { minDist = d; nearest = sib; }
+          }
+          targetId = nearest.id;
+          if (guideLine) {
+            const gx = ev.clientX < nearest.cxScreen ? nearest.svgX - 4 : nearest.svgX + nearest.svgW + 4;
+            guideLine.setAttribute('x1', gx.toFixed(1));
+            guideLine.setAttribute('x2', gx.toFixed(1));
+          }
+        };
+
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          document.body.style.cursor = '';
+          bar.style.opacity = '';
+          if (guideLine) guideLine.remove();
+          if (activeDrag && targetId && targetId !== dragId) {
+            if (kind === 'group') reorderGroup(dragId, targetId);
+            else if (kind === 'subject') reorderSubject(dragId, targetId);
+          }
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    });
+  }
+
+  function renderAsrChart(analysis) {
+    const container = document.getElementById('asrChartContainer');
+    const legendEl = document.getElementById('asrLegend');
+    const titleEl = document.getElementById('asrChartTitle');
+    titleEl.textContent = `ASR Startle Response Curve (${state.metric})`;
+
+    const { asrDbs, activeSubjects, subjectResults, groups } = analysis;
+    if (activeSubjects.length === 0 || asrDbs.length === 0) {
+      container.innerHTML = '<div class="empty-state"><h3>표시할 ASR 데이터가 없습니다</h3><p>좌측에서 파일을 불러오거나 챔버를 선택해 주세요.</p></div>';
+      legendEl.innerHTML = '';
+      return;
+    }
+
+    const W = 680, H = 370;
+    const pad = { top: 24, right: 24, bottom: 52, left: 68 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    // Determine Y max
+    let yMaxRaw = 10;
+    if (state.plotMode === 'individual' || state.plotMode === 'overlay') {
+      for (const s of activeSubjects) {
+        const res = subjectResults.get(s.key);
+        for (const db of asrDbs) {
+          const v = res.asrMap[db]?.mean;
+          if (Number.isFinite(v) && v > yMaxRaw) yMaxRaw = v;
+        }
+      }
+    }
+    if (state.plotMode === 'group' || state.plotMode === 'overlay') {
+      for (const g of groups) {
+        for (const db of asrDbs) {
+          const st = g.asrByDb[db];
+          if (st && Number.isFinite(st.mean)) {
+            const err = state.errorBar === 'sd' ? (st.sd || 0) : (st.sem || 0);
+            if (st.mean + err > yMaxRaw) yMaxRaw = st.mean + err;
+          }
+        }
+      }
+    }
+    const yScale = niceScale(0, yMaxRaw * 1.08, 6);
+    const xPos = (i) => pad.left + (asrDbs.length === 1 ? plotW / 2 : (i / (asrDbs.length - 1)) * plotW);
+    const yPos = (v) => pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min)) * plotH;
+
+    let svg = `<svg class="chart-svg" id="svgAsrChart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Malgun Gothic, sans-serif;">`;
+    svg += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+
+    // Gridlines & Y ticks
+    for (const t of yScale.ticks) {
+      const y = yPos(t);
+      svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${t === 0 ? '#94a3b8' : '#e2e8f0'}" stroke-width="${t === 0 ? 1.2 : 1}"/>`;
+      svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="#475569">${t}</text>`;
+    }
+
+    // X ticks
+    asrDbs.forEach((db, i) => {
+      const x = xPos(i);
+      svg += `<line x1="${x}" y1="${pad.top + plotH}" x2="${x}" y2="${pad.top + plotH + 5}" stroke="#94a3b8" stroke-width="1.2"/>`;
+      svg += `<text x="${x}" y="${pad.top + plotH + 20}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">${db}</text>`;
+    });
+
+    // Axes labels
+    svg += `<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + plotH}" stroke="#94a3b8" stroke-width="1.2"/>`;
+    svg += `<text x="${pad.left + plotW / 2}" y="${H - 10}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">Stimulus Intensity (dB)</text>`;
+    svg += `<text x="18" y="${pad.top + plotH / 2}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b" transform="rotate(-90 18 ${pad.top + plotH / 2})">${escapeXml(state.metric)}</text>`;
+
+    const legendItems = [];
+
+    // Individual lines
+    if (state.plotMode === 'individual' || state.plotMode === 'overlay') {
+      const isOverlay = state.plotMode === 'overlay';
+      for (const s of activeSubjects) {
+        const res = subjectResults.get(s.key);
+        const pts = [];
+        asrDbs.forEach((db, i) => {
+          const st = res.asrMap[db];
+          if (st && Number.isFinite(st.mean)) {
+            pts.push({ x: xPos(i), y: yPos(st.mean), db, st });
+          }
+        });
+        if (pts.length > 1) {
+          const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+          svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${isOverlay ? 1.6 : 2.5}" stroke-opacity="${isOverlay ? 0.45 : 0.92}" stroke-dasharray="${isOverlay ? '4 3' : 'none'}"/>`;
+        }
+        for (const p of pts) {
+          const tipTitle = `${s.name} (Ch ${s.chamberId})`;
+          const tipLines = [
+            `Group: ${s.group}`,
+            `ASR ${p.db} dB: ${fmt(p.st.mean, 1)}`,
+            `SD: ${fmt(p.st.sd, 1)} | SEM: ${fmt(p.st.sem, 1)} (n=${p.st.n})`
+          ];
+          svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isOverlay ? 3.5 : 4.8}" fill="${s.color}" fill-opacity="${isOverlay ? 0.65 : 1}" stroke="#ffffff" stroke-width="1.4" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+        }
+        if (!isOverlay) {
+          legendItems.push({ label: `${s.name} (${s.group})`, color: s.color, dragKind: 'subject', dragId: s.key });
+        }
+      }
+    }
+
+    // Group mean lines + error bars
+    if (state.plotMode === 'group' || state.plotMode === 'overlay') {
+      const errLabel = state.errorBar.toUpperCase();
+      for (const g of groups) {
+        const col = groups.length === 1 ? '#0f172a' : g.color;
+        const pts = [];
+        asrDbs.forEach((db, i) => {
+          const st = g.asrByDb[db];
+          if (st && Number.isFinite(st.mean)) {
+            const err = state.errorBar === 'sd' ? (st.sd || 0) : (st.sem || 0);
+            pts.push({ x: xPos(i), y: yPos(st.mean), yTop: yPos(st.mean + err), yBot: yPos(Math.max(0, st.mean - err)), db, st, err });
+          }
+        });
+        // Error bars
+        for (const p of pts) {
+          if (p.st.n > 1 && p.err > 0) {
+            svg += `<line x1="${p.x.toFixed(1)}" y1="${p.yTop.toFixed(1)}" x2="${p.x.toFixed(1)}" y2="${p.yBot.toFixed(1)}" stroke="${col}" stroke-width="1.6" stroke-opacity="0.8"/>`;
+            svg += `<line x1="${(p.x - 4).toFixed(1)}" y1="${p.yTop.toFixed(1)}" x2="${(p.x + 4).toFixed(1)}" y2="${p.yTop.toFixed(1)}" stroke="${col}" stroke-width="1.6" stroke-opacity="0.8"/>`;
+            svg += `<line x1="${(p.x - 4).toFixed(1)}" y1="${p.yBot.toFixed(1)}" x2="${(p.x + 4).toFixed(1)}" y2="${p.yBot.toFixed(1)}" stroke="${col}" stroke-width="1.6" stroke-opacity="0.8"/>`;
+          }
+        }
+        if (pts.length > 1) {
+          const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+          svg += `<path d="${d}" fill="none" stroke="${col}" stroke-width="3"/>`;
+        }
+        for (const p of pts) {
+          const tipTitle = `${g.name} 평균 (N=${p.st.n})`;
+          const tipLines = [
+            `ASR ${p.db} dB: ${fmt(p.st.mean, 1)} ± ${fmt(p.err, 1)} (${errLabel})`,
+            `SD: ${fmt(p.st.sd, 1)} | SEM: ${fmt(p.st.sem, 1)}`
+          ];
+          svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5.5" fill="${col}" stroke="#ffffff" stroke-width="1.8" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+        }
+        legendItems.push({ label: `${g.name} 평균 ± ${errLabel} (N=${g.members.length})`, color: col, dragKind: 'group', dragId: g.name });
+      }
+      if (state.plotMode === 'overlay') {
+        for (const s of activeSubjects) {
+          legendItems.push({ label: s.name, color: s.color, dashed: true, dragKind: 'subject', dragId: s.key });
+        }
+      }
+    }
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+    bindSvgTooltips(container);
+    renderDraggableLegend(legendEl, legendItems, false);
+  }
+
+  function renderPpiChart(analysis) {
+    const container = document.getElementById('ppiChartContainer');
+    const legendEl = document.getElementById('ppiLegend');
+    const titleEl = document.getElementById('ppiChartTitle');
+    titleEl.textContent = `Pre-Pulse Inhibition (기준: ASR ${state.baselineDb} dB)`;
+
+    const { ppiDbs, activeSubjects, subjectResults, groups } = analysis;
+    if (activeSubjects.length === 0 || ppiDbs.length === 0) {
+      container.innerHTML = '<div class="empty-state"><h3>표시할 PPI 데이터가 없습니다</h3><p>PPI 세션이 포함된 파일을 불러오거나 챔버를 선택해 주세요.</p></div>';
+      legendEl.innerHTML = '';
+      return;
+    }
+
+    const W = 680, H = 370;
+    const pad = { top: 24, right: 24, bottom: 52, left: 68 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    let yMinRaw = 0, yMaxRaw = 100;
+    for (const s of activeSubjects) {
+      const res = subjectResults.get(s.key);
+      for (const db of ppiDbs) {
+        const v = res.ppiPct[db];
+        if (Number.isFinite(v)) {
+          if (v < yMinRaw) yMinRaw = v;
+          if (v > yMaxRaw) yMaxRaw = v;
+        }
+      }
+    }
+    for (const g of groups) {
+      for (const db of ppiDbs) {
+        const st = g.ppiPctByDb[db];
+        if (st && Number.isFinite(st.mean)) {
+          const err = state.errorBar === 'sd' ? (st.sd || 0) : (st.sem || 0);
+          if (st.mean + err > yMaxRaw) yMaxRaw = st.mean + err;
+          if (st.mean - err < yMinRaw) yMinRaw = st.mean - err;
+        }
+      }
+    }
+    const yScale = niceScale(Math.min(0, yMinRaw - 5), Math.max(100, yMaxRaw + 8), 6);
+    const yPos = (v) => pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min)) * plotH;
+    const yZero = yPos(0);
+
+    let svg = `<svg class="chart-svg" id="svgPpiChart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Malgun Gothic, sans-serif;">`;
+    svg += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+
+    // Gridlines
+    for (const t of yScale.ticks) {
+      const y = yPos(t);
+      svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${t === 0 ? '#64748b' : '#e2e8f0'}" stroke-width="${t === 0 ? 1.4 : 1}"/>`;
+      svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="#475569">${t}%</text>`;
+    }
+    svg += `<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + plotH}" stroke="#94a3b8" stroke-width="1.2"/>`;
+    svg += `<text x="${pad.left + plotW / 2}" y="${H - 10}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">Prepulse Intensity (dB)</text>`;
+    svg += `<text x="18" y="${pad.top + plotH / 2}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b" transform="rotate(-90 18 ${pad.top + plotH / 2})">PPI (%)</text>`;
+
+    const catW = plotW / ppiDbs.length;
+    const legendItems = [];
+
+    if (state.plotMode === 'individual') {
+      const nSub = activeSubjects.length;
+      const groupBand = Math.min(catW * 0.72, nSub * 44);
+      const barW = Math.max(12, Math.min(38, groupBand / nSub - 6));
+      const totalBand = nSub * (barW + 6) - 6;
+
+      ppiDbs.forEach((db, ci) => {
+        const cx = pad.left + catW * (ci + 0.5);
+        svg += `<text x="${cx}" y="${pad.top + plotH + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">PPI ${db} dB</text>`;
+        const startX = cx - totalBand / 2;
+
+        activeSubjects.forEach((s, si) => {
+          const res = subjectResults.get(s.key);
+          const pct = res.ppiPct[db];
+          if (!Number.isFinite(pct)) return;
+          const bx = startX + si * (barW + 6);
+          const yVal = yPos(pct);
+          const rectY = Math.min(yVal, yZero);
+          const rectH = Math.max(1.5, Math.abs(yVal - yZero));
+          const tipTitle = `${s.name} · PPI ${db} dB`;
+          const tipLines = [
+            `PPI (%): ${fmt(pct, 2)}%`,
+            `PPI ${db} dB mV: ${fmt(res.ppiMap[db]?.mean, 1)}`,
+            `ASR ${state.baselineDb} dB mV: ${fmt(res.baselineMean, 1)}`
+          ];
+          const indDragCls = nSub > 1 ? 'hover-pt draggable-bar' : 'hover-pt';
+          const indCursor = nSub > 1 ? 'grab' : 'pointer';
+          svg += `<rect x="${bx.toFixed(1)}" y="${rectY.toFixed(1)}" width="${barW.toFixed(1)}" height="${rectH.toFixed(1)}" rx="4" fill="${s.color}" fill-opacity="0.86" class="${indDragCls}" data-drag-kind="subject" data-drag-id="${escapeXml(s.key)}" data-drag-cat="${ci}" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:${indCursor};"/>`;
+          if (barW >= 22) {
+            svg += `<text x="${(bx + barW / 2).toFixed(1)}" y="${(pct >= 0 ? rectY - 5 : rectY + rectH + 13).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">${fmt(pct, 1)}%</text>`;
+          }
+        });
+      });
+
+      for (const s of activeSubjects) {
+        legendItems.push({ label: `${s.name} (${s.group})`, color: s.color, dragKind: 'subject', dragId: s.key });
+      }
+    } else {
+      // Group bar + error bar (+ individual dots in overlay mode)
+      const nGrp = groups.length;
+      const barW = Math.max(32, Math.min(86, (catW * 0.62) / nGrp - 10));
+      const totalBand = nGrp * (barW + 12) - 12;
+      const errLabel = state.errorBar.toUpperCase();
+
+      ppiDbs.forEach((db, ci) => {
+        const cx = pad.left + catW * (ci + 0.5);
+        svg += `<text x="${cx}" y="${pad.top + plotH + 22}" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">PPI ${db} dB</text>`;
+        const startX = cx - totalBand / 2;
+
+        groups.forEach((g, gi) => {
+          const st = g.ppiPctByDb[db];
+          if (!st || !Number.isFinite(st.mean)) return;
+          const err = state.errorBar === 'sd' ? (st.sd || 0) : (st.sem || 0);
+          const col = groups.length === 1 ? '#2563eb' : g.color;
+          const bx = startX + gi * (barW + 12);
+          const bcx = bx + barW / 2;
+          const yVal = yPos(st.mean);
+          const rectY = Math.min(yVal, yZero);
+          const rectH = Math.max(1.5, Math.abs(yVal - yZero));
+
+          const tipTitle = `${g.name} · PPI ${db} dB (N=${st.n})`;
+          const tipLines = [
+            `평균 PPI: ${fmt(st.mean, 2)}% ± ${fmt(err, 2)}% (${errLabel})`,
+            `SD: ${fmt(st.sd, 2)}% | SEM: ${fmt(st.sem, 2)}%`
+          ];
+          const grpDragCls = nGrp > 1 ? 'hover-pt draggable-bar' : 'hover-pt';
+          const grpCursor = nGrp > 1 ? 'grab' : 'pointer';
+          svg += `<rect x="${bx.toFixed(1)}" y="${rectY.toFixed(1)}" width="${barW.toFixed(1)}" height="${rectH.toFixed(1)}" rx="5" fill="${col}" fill-opacity="0.22" stroke="${col}" stroke-width="2.2" class="${grpDragCls}" data-drag-kind="group" data-drag-id="${escapeXml(g.name)}" data-drag-cat="${ci}" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:${grpCursor};"/>`;
+
+          // Error bar
+          if (st.n > 1 && err > 0) {
+            const yTop = yPos(st.mean + err);
+            const yBot = yPos(st.mean - err);
+            svg += `<line x1="${bcx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${bcx.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${col}" stroke-width="2"/>`;
+            svg += `<line x1="${(bcx - 6).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(bcx + 6).toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${col}" stroke-width="2"/>`;
+            svg += `<line x1="${(bcx - 6).toFixed(1)}" y1="${yBot.toFixed(1)}" x2="${(bcx + 6).toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${col}" stroke-width="2"/>`;
+          }
+
+          // Mean value label with subtle white halo
+          const labelY = st.mean >= 0 ? yPos(st.mean + (st.n > 1 ? err : 0)) - 10 : yPos(st.mean - (st.n > 1 ? err : 0)) + 16;
+          svg += `<text x="${bcx.toFixed(1)}" y="${Math.max(pad.top + 12, labelY).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a" style="paint-order:stroke;stroke:#ffffff;stroke-width:3.5px;stroke-linejoin:round;">${fmt(st.mean, 1)}%</text>`;
+
+          // Individual dots in overlay mode
+          if (state.plotMode === 'overlay') {
+            const mCount = g.members.length;
+            g.members.forEach((s, mi) => {
+              const res = subjectResults.get(s.key);
+              const pct = res.ppiPct[db];
+              if (!Number.isFinite(pct)) return;
+              const offset = mCount === 1 ? 0 : ((mi / (mCount - 1)) - 0.5) * Math.min(barW * 0.65, 34);
+              const dx = bcx + offset;
+              const dy = yPos(pct);
+              const dTitle = `${s.name} (Ch ${s.chamberId}) · PPI ${db} dB`;
+              const dLines = [
+                `PPI (%): ${fmt(pct, 2)}%`,
+                `PPI ${db} dB: ${fmt(res.ppiMap[db]?.mean, 1)} / ASR ${state.baselineDb} dB: ${fmt(res.baselineMean, 1)}`
+              ];
+              svg += `<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5" fill="${s.color}" stroke="#ffffff" stroke-width="1.6" class="hover-pt" data-title="${escapeXml(dTitle)}" data-lines="${escapeXml(JSON.stringify(dLines))}" style="cursor:pointer;"/>`;
+            });
+          }
+        });
+      });
+
+      for (const g of groups) {
+        const col = groups.length === 1 ? '#2563eb' : g.color;
+        legendItems.push({ label: `${g.name} 평균 ± ${errLabel} (N=${g.members.length})`, color: col, dragKind: 'group', dragId: g.name });
+      }
+      if (state.plotMode === 'overlay') {
+        for (const s of activeSubjects) {
+          legendItems.push({ label: s.name, color: s.color, dragKind: 'subject', dragId: s.key });
+        }
+      }
+    }
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+    bindSvgTooltips(container);
+    bindPpiBarDrag(container);
+    renderDraggableLegend(legendEl, legendItems, true);
+  }
+
+  function renderQcCharts(analysis) {
+    const sel = document.getElementById('selQcSubject');
+    const scatterEl = document.getElementById('qcScatterContainer');
+    const habEl = document.getElementById('qcHabContainer');
+
+    sel.innerHTML = '';
+    if (state.subjects.length === 0) {
+      scatterEl.innerHTML = '<div class="empty-state"><h3>데이터가 없습니다</h3></div>';
+      habEl.innerHTML = '';
+      return;
+    }
+
+    for (const s of state.subjects) {
+      const opt = document.createElement('option');
+      opt.value = s.key;
+      opt.textContent = `${s.name} (${s.sessionLabel} · Ch ${s.chamberId}${s.active ? '' : ' · 제외됨'})`;
+      sel.appendChild(opt);
+    }
+    if (!state.subjects.some(s => s.key === state.qcSubjectKey)) {
+      state.qcSubjectKey = state.subjects[0].key;
+    }
+    sel.value = state.qcSubjectKey;
+
+    const subj = state.subjects.find(s => s.key === state.qcSubjectKey);
+    if (!subj) return;
+
+    const metric = state.metric;
+    const { asrDbs, ppiDbs } = analysis;
+    const cats = [
+      ...asrDbs.map(db => ({ type: 'ASR', db, label: `A${db}` })),
+      ...ppiDbs.map(db => ({ type: 'PPI', db, label: `P${db}` }))
+    ];
+
+    // 1. Condition Scatter
+    const W = 560, H = 310;
+    const pad = { top: 18, right: 16, bottom: 44, left: 56 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    let maxV = 10;
+    for (const t of subj.trials) {
+      if (Number.isFinite(t[metric]) && t[metric] > maxV) maxV = t[metric];
+    }
+    const yScale = niceScale(0, maxV * 1.08, 5);
+    const yPos = (v) => pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min)) * plotH;
+    const catW = plotW / Math.max(1, cats.length);
+
+    let svg1 = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;">`;
+    svg1 += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+    for (const t of yScale.ticks) {
+      const y = yPos(t);
+      svg1 += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0"/>`;
+      svg1 += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#475569">${t}</text>`;
+    }
+
+    cats.forEach((c, ci) => {
+      const cx = pad.left + catW * (ci + 0.5);
+      const col = c.type === 'PPI' ? '#e11d48' : '#2563eb';
+      svg1 += `<text x="${cx}" y="${pad.top + plotH + 18}" text-anchor="middle" font-size="10" font-weight="600" fill="${col}">${c.label}</text>`;
+      const trials = subj.trials.filter(t => t.type === c.type && t.dB === c.db);
+      const vals = trials.map(t => t[metric]);
+      const st = calcStats(vals, state.trimMode);
+      trials.forEach((tr, ti) => {
+        const jitter = trials.length > 1 ? ((ti / (trials.length - 1)) - 0.5) * Math.min(catW * 0.55, 22) : 0;
+        const tipTitle = `${c.type} ${c.db} dB · Trial #${tr.trialNum}`;
+        const tipLines = [`${metric}: ${fmt(tr[metric], 1)}`, `V_Start: ${tr.V_Start} | T_Max: ${tr.T_Max} ms`];
+        svg1 += `<circle cx="${(cx + jitter).toFixed(1)}" cy="${yPos(tr[metric]).toFixed(1)}" r="3.6" fill="${col}" fill-opacity="0.58" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+      });
+      if (Number.isFinite(st.mean)) {
+        const my = yPos(st.mean);
+        svg1 += `<line x1="${(cx - 10).toFixed(1)}" y1="${my.toFixed(1)}" x2="${(cx + 10).toFixed(1)}" y2="${my.toFixed(1)}" stroke="#0f172a" stroke-width="2.4"/>`;
+      }
+    });
+    svg1 += '</svg>';
+    scatterEl.innerHTML = svg1;
+    bindSvgTooltips(scatterEl);
+
+    // 2. Habituation Sequence for Baseline ASR
+    const baseTrials = subj.trials
+      .filter(t => t.type === 'ASR' && t.dB === state.baselineDb)
+      .sort((a, b) => a.trialNum - b.trialNum);
+
+    if (baseTrials.length === 0) {
+      habEl.innerHTML = '<div class="empty-state"><p>기준 자극 Trial이 없습니다.</p></div>';
+      return;
+    }
+    const maxB = Math.max(10, ...baseTrials.map(t => t[metric]));
+    const yS2 = niceScale(0, maxB * 1.1, 5);
+    const yP2 = (v) => pad.top + plotH - ((v - yS2.min) / (yS2.max - yS2.min)) * plotH;
+    const xP2 = (i) => pad.left + (baseTrials.length === 1 ? plotW / 2 : (i / (baseTrials.length - 1)) * plotW);
+
+    let svg2 = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;">`;
+    svg2 += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+    for (const t of yS2.ticks) {
+      const y = yP2(t);
+      svg2 += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0"/>`;
+      svg2 += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#475569">${t}</text>`;
+    }
+    const dPath = baseTrials.map((tr, i) => `${i === 0 ? 'M' : 'L'}${xP2(i).toFixed(1)},${yP2(tr[metric]).toFixed(1)}`).join(' ');
+    svg2 += `<path d="${dPath}" fill="none" stroke="#0d9488" stroke-width="2.4"/>`;
+    baseTrials.forEach((tr, i) => {
+      const x = xP2(i), y = yP2(tr[metric]);
+      svg2 += `<text x="${x.toFixed(1)}" y="${pad.top + plotH + 18}" text-anchor="middle" font-size="10" fill="#475569">#${tr.trialNum}</text>`;
+      const tipTitle = `ASR ${state.baselineDb} dB · ${i + 1}번째 (Trial #${tr.trialNum})`;
+      const tipLines = [`${metric}: ${fmt(tr[metric], 1)}`, `V_Start: ${tr.V_Start} | T_Max: ${tr.T_Max} ms`];
+      svg2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.8" fill="#0d9488" stroke="#ffffff" stroke-width="1.5" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+    });
+    svg2 += `<text x="${pad.left + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Session Trial Number (ASR ${state.baselineDb} dB)</text>`;
+    svg2 += '</svg>';
+    habEl.innerHTML = svg2;
+    bindSvgTooltips(habEl);
+  }
+
+  function bindSvgTooltips(root) {
+    root.querySelectorAll('.hover-pt').forEach(el => {
+      el.addEventListener('mouseenter', (e) => {
+        const title = el.getAttribute('data-title') || '';
+        let lines = [];
+        try { lines = JSON.parse(el.getAttribute('data-lines') || '[]'); } catch (_) {}
+        showTooltip(e, title, lines);
+      });
+      el.addEventListener('mousemove', moveTooltip);
+      el.addEventListener('mouseleave', hideTooltip);
+    });
+  }
+
+  // ==================== TABLES & KPI RENDERING ====================
+  function renderKpis(analysis) {
+    const grid = document.getElementById('kpiGrid');
+    const { activeSubjects, ppiDbs, overallBaseline, overallPpiPct } = analysis;
+    const errLabel = state.errorBar.toUpperCase();
+
+    const cards = [
+      {
+        label: '활성 개체 수 (Chambers)',
+        value: `${activeSubjects.length} / ${state.subjects.length}`,
+        sub: `${state.files.length}개 파일 · ${analysis.groups.length}개 그룹`
+      },
+      {
+        label: `평균 ASR ${state.baselineDb} dB (${state.metric})`,
+        value: fmt(overallBaseline.mean, 1),
+        sub: activeSubjects.length === 0 ? '파일을 불러오세요' : (activeSubjects.length > 1 ? `± ${fmt(state.errorBar === 'sd' ? overallBaseline.sd : overallBaseline.sem, 1)} (${errLabel})` : '단일 개체')
+      }
+    ];
+
+    for (const db of ppiDbs.slice(0, 3)) {
+      const st = overallPpiPct[db];
+      const err = state.errorBar === 'sd' ? st?.sd : st?.sem;
+      cards.push({
+        label: `평균 PPI ${db} dB (%)`,
+        value: st && Number.isFinite(st.mean) ? `${fmt(st.mean, 1)}%` : '—',
+        sub: st && st.n > 1 ? `± ${fmt(err, 1)}% (${errLabel})` : `n=${st ? st.n : 0}`
+      });
+    }
+
+    grid.innerHTML = cards.map(c => `
+      <div class="kpi-card">
+        <div class="kpi-label">${escapeHtml(c.label)}</div>
+        <div class="kpi-value">${escapeHtml(c.value)}</div>
+        <div class="kpi-sub">${escapeHtml(c.sub)}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderAsrTable(analysis) {
+    const wrap = document.getElementById('asrTableWrap');
+    document.getElementById('asrTableMetricLabel').textContent = state.metric;
+    const { asrDbs, activeSubjects, subjectResults, overallAsr } = analysis;
+
+    if (activeSubjects.length === 0 || asrDbs.length === 0) {
+      wrap.innerHTML = '<div class="empty-state"><h3>표시할 ASR 데이터가 없습니다</h3></div>';
+      return;
+    }
+
+    let maxCell = 1;
+    for (const s of activeSubjects) {
+      for (const db of asrDbs) {
+        const v = subjectResults.get(s.key).asrMap[db]?.mean;
+        if (Number.isFinite(v) && v > maxCell) maxCell = v;
+      }
+    }
+
+    let html = '<table class="data-table"><thead><tr><th>Stimulus (dB)</th>';
+    for (const s of activeSubjects) {
+      html += `<th><span class="color-dot" style="background:${s.color};margin-right:5px;"></span>${escapeHtml(s.name)}</th>`;
+    }
+    html += '<th>Mean</th><th>SD</th><th>SEM</th></tr></thead><tbody>';
+
+    for (const db of asrDbs) {
+      html += `<tr><td>ASR ${db} dB</td>`;
+      for (const s of activeSubjects) {
+        const v = subjectResults.get(s.key).asrMap[db]?.mean;
+        let style = '';
+        if (state.heatmap && Number.isFinite(v)) {
+          const alpha = Math.min(0.32, Math.max(0.03, (v / maxCell) * 0.32));
+          style = ` style="background:rgba(37,99,235,${alpha.toFixed(3)});"`;
+        }
+        html += `<td${style}>${fmt(v, 1)}</td>`;
+      }
+      const ov = overallAsr[db];
+      html += `<td style="font-weight:700;">${fmt(ov.mean, 2)}</td><td>${fmt(ov.sd, 2)}</td><td>${fmt(ov.sem, 2)}</td></tr>`;
+    }
+
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  function renderPpiTable(analysis) {
+    const wrap = document.getElementById('ppiTableWrap');
+    const { ppiDbs, activeSubjects, subjectResults, overallBaseline, overallPpiPct, overallMeanPpi } = analysis;
+    document.getElementById('ppiFormulaText').textContent = `PPI (%) = (1 − PPI_dB / ASR_${state.baselineDb}dB) × 100`;
+    document.getElementById('ppiBaselineNote').textContent = `지표: ${state.metric} · 활성 개체: ${activeSubjects.length}마리`;
+
+    if (activeSubjects.length === 0 || ppiDbs.length === 0) {
+      wrap.innerHTML = '<div class="empty-state"><h3>표시할 PPI 데이터가 없습니다</h3></div>';
+      return;
+    }
+
+    let html = '<table class="data-table"><thead><tr><th>Subject (Chamber)</th><th>Session</th><th>Group</th>';
+    html += `<th>ASR ${state.baselineDb} dB (mV)</th>`;
+    for (const db of ppiDbs) html += `<th>PPI ${db} dB (mV)</th>`;
+    for (const db of ppiDbs) html += `<th>PPI ${db} dB (%)</th>`;
+    html += '<th>Mean PPI (%)</th></tr></thead><tbody>';
+
+    for (const s of activeSubjects) {
+      const res = subjectResults.get(s.key);
+      html += `<tr><td><span class="color-dot" style="background:${s.color};margin-right:6px;"></span>${escapeHtml(s.name)} <span style="color:#64748b;font-weight:500;">(Ch ${escapeHtml(s.chamberId)})</span></td>`;
+      html += `<td style="text-align:left;color:#475569;"><span class="badge badge-teal">${escapeHtml(s.sessionLabel || 'Set 1')}</span></td>`;
+      html += `<td style="text-align:left;color:#475569;">${escapeHtml(s.group)}</td>`;
+      html += `<td>${fmt(res.baselineMean, 1)}</td>`;
+      for (const db of ppiDbs) html += `<td>${fmt(res.ppiMap[db]?.mean, 1)}</td>`;
+      for (const db of ppiDbs) {
+        const pct = res.ppiPct[db];
+        html += `<td style="font-weight:700;color:${pct !== null && pct < 0 ? '#e11d48' : '#0f172a'};">${pct !== null ? fmt(pct, 2) + '%' : '—'}</td>`;
+      }
+      html += `<td style="font-weight:700;color:#1d4ed8;">${res.meanPpiPct !== null ? fmt(res.meanPpiPct, 2) + '%' : '—'}</td></tr>`;
+    }
+
+    // Summary rows: Mean, SD, SEM
+    html += `<tr class="summary-row"><td>Mean (N=${activeSubjects.length})</td><td></td><td></td><td>${fmt(overallBaseline.mean, 2)}</td>`;
+    for (const db of ppiDbs) {
+      const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
+      html += `<td>${fmt(rawSt.mean, 2)}</td>`;
+    }
+    for (const db of ppiDbs) html += `<td>${fmt(overallPpiPct[db]?.mean, 2)}%</td>`;
+    html += `<td>${fmt(overallMeanPpi.mean, 2)}%</td></tr>`;
+
+    html += `<tr class="summary-sub"><td>SD</td><td></td><td></td><td>${fmt(overallBaseline.sd, 2)}</td>`;
+    for (const db of ppiDbs) {
+      const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
+      html += `<td>${fmt(rawSt.sd, 2)}</td>`;
+    }
+    for (const db of ppiDbs) html += `<td>${fmt(overallPpiPct[db]?.sd, 2)}%</td>`;
+    html += `<td>${fmt(overallMeanPpi.sd, 2)}%</td></tr>`;
+
+    html += `<tr class="summary-sub"><td>SEM</td><td></td><td></td><td>${fmt(overallBaseline.sem, 2)}</td>`;
+    for (const db of ppiDbs) {
+      const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
+      html += `<td>${fmt(rawSt.sem, 2)}</td>`;
+    }
+    for (const db of ppiDbs) html += `<td>${fmt(overallPpiPct[db]?.sem, 2)}%</td>`;
+    html += `<td>${fmt(overallMeanPpi.sem, 2)}%</td></tr>`;
+
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  function renderSidebar(analysis) {
+    // Loaded files
+    const fList = document.getElementById('loadedFilesList');
+    fList.innerHTML = state.files.map(f => `
+      <div class="file-chip">
+        <span class="file-chip-name" title="${escapeHtml(f.name)}">📄 ${escapeHtml(f.name)}</span>
+        <span class="file-chip-meta">${f.sessionCount || 1}세트 · ${f.rowCount}행</span>
+        <button type="button" class="btn-danger-ghost btn-remove-file" data-fid="${escapeHtml(f.id)}" title="파일 제거">✕</button>
+      </div>
+    `).join('');
+
+    fList.querySelectorAll('.btn-remove-file').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fid = btn.getAttribute('data-fid');
+        state.files = state.files.filter(f => f.id !== fid);
+        state.subjects = state.subjects.filter(s => s.fileId !== fid);
+        syncBaselineOptions();
+        renderAll();
+      });
+    });
+
+    // Subjects / Chambers
+    const activeCount = state.subjects.filter(s => s.active).length;
+    document.getElementById('activeCountBadge').textContent = `${activeCount} / ${state.subjects.length}`;
+
+    const sList = document.getElementById('subjectList');
+    if (state.subjects.length === 0) {
+      sList.innerHTML = '<div style="text-align:center;padding:18px 8px;color:#64748b;font-size:12.5px;">불러온 챔버 데이터가 없습니다.</div>';
+      return;
+    }
+
+    sList.innerHTML = state.subjects.map(s => {
+      const res = analysis.subjectResults.get(s.key);
+      const baseText = res && Number.isFinite(res.baselineMean) ? `ASR${state.baselineDb}: ${fmt(res.baselineMean, 0)}` : 'ASR 없음';
+      const ppiText = res && Number.isFinite(res.meanPpiPct) ? `평균 PPI: ${fmt(res.meanPpiPct, 1)}%` : '';
+      const warnBadge = res && res.lowSignal ? '<span class="badge badge-warn">저신호/빈 챔버 의심</span>' : '';
+      return `
+        <div class="subject-item ${s.active ? '' : 'inactive'}" data-key="${escapeHtml(s.key)}">
+          <div class="subject-row-top">
+            <label class="subject-check">
+              <input type="checkbox" class="chk-subj" ${s.active ? 'checked' : ''}>
+              <span class="color-dot" style="background:${s.color};"></span>
+              <span>Ch ${escapeHtml(s.chamberId)}</span>
+              <span class="badge badge-teal">${escapeHtml(s.sessionLabel || 'Set 1')}</span>
+            </label>
+            ${warnBadge}
+          </div>
+          <div class="subject-inputs">
+            <input type="text" class="inp-subj-name" value="${escapeHtml(s.name)}" placeholder="개체 ID">
+            <input type="text" class="inp-subj-group" value="${escapeHtml(s.group)}" placeholder="그룹 (예: WT, KO)">
+          </div>
+          <div class="subject-meta">
+            <span>${escapeHtml(baseText)}</span>
+            <span>${escapeHtml(ppiText)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    sList.querySelectorAll('.subject-item').forEach(card => {
+      const key = card.getAttribute('data-key');
+      const subj = state.subjects.find(s => s.key === key);
+      if (!subj) return;
+
+      card.querySelector('.chk-subj').addEventListener('change', (e) => {
+        subj.active = e.target.checked;
+        renderAll();
+      });
+      card.querySelector('.inp-subj-name').addEventListener('change', (e) => {
+        subj.name = e.target.value.trim() || `Ch ${subj.chamberId}`;
+        renderAll();
+      });
+      card.querySelector('.inp-subj-group').addEventListener('change', (e) => {
+        subj.group = e.target.value.trim() || 'Default';
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const analysis = computeAnalysis();
+    renderSidebar(analysis);
+    renderKpis(analysis);
+    renderAsrChart(analysis);
+    renderPpiChart(analysis);
+    renderAsrTable(analysis);
+    renderPpiTable(analysis);
+    renderQcCharts(analysis);
+  }
+
+  // ==================== EXPORT: PURE-JS XLSX, CSV, TSV, PNG, SVG ====================
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function colIndexToLetters(idx) {
+    let s = '';
+    let n = idx + 1;
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      s = String.fromCharCode(65 + rem) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  function buildSheetXml(rows) {
+    let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+    for (let r = 0; r < rows.length; r++) {
+      xml += `<row r="${r + 1}">`;
+      const row = rows[r];
+      for (let c = 0; c < row.length; c++) {
+        const val = row[c];
+        if (val === null || val === undefined || val === '') continue;
+        const ref = colIndexToLetters(c) + (r + 1);
+        const sAttr = r === 0 ? ' s="1"' : '';
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          xml += `<c r="${ref}"${sAttr}><v>${val}</v></c>`;
+        } else {
+          xml += `<c r="${ref}" t="inlineStr"${sAttr}><is><t>${escapeXml(val)}</t></is></c>`;
+        }
+      }
+      xml += '</row>';
+    }
+    xml += '</sheetData></worksheet>';
+    return xml;
+  }
+
+  function buildZipStore(files) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const f of files) {
+      const nameBytes = encoder.encode(f.name);
+      const dataBytes = encoder.encode(f.content);
+      const crc = crc32(dataBytes);
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(8, 0, true); // STORE
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lh.set(nameBytes, 30);
+
+      localParts.push(lh, dataBytes);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+      centralParts.push(ch);
+
+      offset += lh.length + dataBytes.length;
+    }
+
+    const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+  }
+
+  function exportXlsx() {
+    const analysis = computeAnalysis();
+    const { asrDbs, ppiDbs, activeSubjects, subjectResults, overallAsr, overallBaseline, overallPpiPct, overallMeanPpi } = analysis;
+    if (activeSubjects.length === 0) {
+      showToast('내보낼 활성 개체가 없습니다.', 'error');
+      return;
+    }
+
+    // Sheet 1: ASR Summary
+    const asrRows = [
+      ['Stimulus_dB', ...activeSubjects.map(s => `${s.name} (${s.group})`), 'Mean', 'SD', 'SEM']
+    ];
+    for (const db of asrDbs) {
+      const ov = overallAsr[db];
+      asrRows.push([
+        db,
+        ...activeSubjects.map(s => {
+          const v = subjectResults.get(s.key).asrMap[db]?.mean;
+          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
+        }),
+        Number.isFinite(ov.mean) ? Math.round(ov.mean * 100) / 100 : '',
+        Number.isFinite(ov.sd) ? Math.round(ov.sd * 100) / 100 : '',
+        Number.isFinite(ov.sem) ? Math.round(ov.sem * 100) / 100 : ''
+      ]);
+    }
+
+    // Sheet 2: PPI Summary
+    const ppiHeader = [
+      'Subject', 'Session', 'Chamber', 'Group', `ASR_${state.baselineDb}dB_${state.metric}`,
+      ...ppiDbs.map(db => `PPI_${db}dB_${state.metric}`),
+      ...ppiDbs.map(db => `PPI_${db}dB_Pct`),
+      'Mean_PPI_Pct'
+    ];
+    const ppiRows = [ppiHeader];
+    for (const s of activeSubjects) {
+      const res = subjectResults.get(s.key);
+      ppiRows.push([
+        s.name, s.sessionLabel || `Set ${s.sessionSet}`, s.chamberId, s.group,
+        Number.isFinite(res.baselineMean) ? Math.round(res.baselineMean * 100) / 100 : '',
+        ...ppiDbs.map(db => {
+          const v = res.ppiMap[db]?.mean;
+          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
+        }),
+        ...ppiDbs.map(db => {
+          const v = res.ppiPct[db];
+          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
+        }),
+        Number.isFinite(res.meanPpiPct) ? Math.round(res.meanPpiPct * 100) / 100 : ''
+      ]);
+    }
+    ppiRows.push([
+      'Mean', '', '', '',
+      Number.isFinite(overallBaseline.mean) ? Math.round(overallBaseline.mean * 100) / 100 : '',
+      ...ppiDbs.map(() => ''),
+      ...ppiDbs.map(db => Number.isFinite(overallPpiPct[db]?.mean) ? Math.round(overallPpiPct[db].mean * 100) / 100 : ''),
+      Number.isFinite(overallMeanPpi.mean) ? Math.round(overallMeanPpi.mean * 100) / 100 : ''
+    ]);
+    ppiRows.push([
+      'SEM', '', '', '',
+      Number.isFinite(overallBaseline.sem) ? Math.round(overallBaseline.sem * 100) / 100 : '',
+      ...ppiDbs.map(() => ''),
+      ...ppiDbs.map(db => Number.isFinite(overallPpiPct[db]?.sem) ? Math.round(overallPpiPct[db].sem * 100) / 100 : ''),
+      Number.isFinite(overallMeanPpi.sem) ? Math.round(overallMeanPpi.sem * 100) / 100 : ''
+    ]);
+
+    const sheets = [
+      { name: 'ASR_Summary', rows: asrRows },
+      { name: 'PPI_Summary', rows: ppiRows }
+    ];
+
+    const files = [
+      {
+        name: '[Content_Types].xml',
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+          '</Types>'
+      },
+      {
+        name: '_rels/.rels',
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>'
+      },
+      {
+        name: 'xl/workbook.xml',
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+          sheets.map((s, i) => `<sheet name="${escapeXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+          '</sheets></workbook>'
+      },
+      {
+        name: 'xl/_rels/workbook.xml.rels',
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+          `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+          '</Relationships>'
+      },
+      {
+        name: 'xl/styles.xml',
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+          '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+          '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+          '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+          '</styleSheet>'
+      },
+      ...sheets.map((s, i) => ({
+        name: `xl/worksheets/sheet${i + 1}.xml`,
+        content: buildSheetXml(s.rows)
+      }))
+    ];
+
+    const blob = buildZipStore(files);
+    triggerDownload(blob, `SR_LAB_ASR_PPI_Result.xlsx`);
+    showToast('Excel 결과 파일(.xlsx)을 저장했습니다.', 'success');
+  }
+
+  function exportCsv() {
+    const analysis = computeAnalysis();
+    const { asrDbs, ppiDbs, activeSubjects, subjectResults } = analysis;
+    if (activeSubjects.length === 0) {
+      showToast('내보낼 활성 개체가 없습니다.', 'error');
+      return;
+    }
+    const lines = [];
+    lines.push('=== ASR Summary (' + state.metric + ') ===');
+    lines.push(['Stimulus_dB', ...activeSubjects.map(s => s.name)].join(','));
+    for (const db of asrDbs) {
+      lines.push([db, ...activeSubjects.map(s => fmt(subjectResults.get(s.key).asrMap[db]?.mean, 2))].join(','));
+    }
+    lines.push('');
+    lines.push('=== PPI Summary (%) ===');
+    lines.push(['Subject', 'Session', 'Group', `ASR_${state.baselineDb}dB`, ...ppiDbs.map(db => `PPI_${db}dB_Pct`), 'Mean_PPI_Pct'].join(','));
+    for (const s of activeSubjects) {
+      const res = subjectResults.get(s.key);
+      lines.push([
+        `"${s.name.replace(/"/g, '""')}"`,
+        `"${(s.sessionLabel || '').replace(/"/g, '""')}"`,
+        `"${s.group.replace(/"/g, '""')}"`,
+        fmt(res.baselineMean, 2),
+        ...ppiDbs.map(db => fmt(res.ppiPct[db], 2)),
+        fmt(res.meanPpiPct, 2)
+      ].join(','));
+    }
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    triggerDownload(blob, 'SR_LAB_ASR_PPI_Result.csv');
+    showToast('CSV 파일을 저장했습니다.', 'success');
+  }
+
+  function copyTableText(tsv) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(tsv).then(() => {
+        showToast('클립보드에 복사했습니다 (Prism/Excel에 바로 붙여넣기 가능).', 'success');
+      }).catch(() => fallbackCopy(tsv));
+    } else {
+      fallbackCopy(tsv);
+    }
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('클립보드에 복사했습니다.', 'success');
+    } catch (_) {
+      showToast('복사에 실패했습니다.', 'error');
+    }
+    ta.remove();
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadSvgElement(svgId, filename, asPng) {
+    const svgEl = document.getElementById(svgId);
+    if (!svgEl) {
+      showToast('저장할 그래프가 없습니다.', 'error');
+      return;
+    }
+    const serializer = new XMLSerializer();
+    const svgStr = serializer.serializeToString(svgEl);
+    if (!asPng) {
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      triggerDownload(blob, filename + '.svg');
+      showToast('SVG 벡터 그래프를 저장했습니다.', 'success');
+      return;
+    }
+    const img = new Image();
+    const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = 680 * scale;
+      canvas.height = 370 * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        if (blob) {
+          triggerDownload(blob, filename + '.png');
+          showToast('고해상도 PNG 그래프를 저장했습니다.', 'success');
+        }
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      showToast('PNG 변환 중 오류가 발생했습니다.', 'error');
+    };
+    img.src = url;
+  }
+
+  // ==================== FILE HANDLERS & EVENTS ====================
+  async function handleFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    for (const file of Array.from(fileList)) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.accdb') || lower.endsWith('.mdb')) {
+        showToast('.accdb 파일은 SR-LAB Analysis에서 Excel(.xlsx)로 내보낸 뒤 불러와 주세요.', 'error');
+        continue;
+      }
+      try {
+        let matrix;
+        if (lower.endsWith('.xlsx')) {
+          const buf = await file.arrayBuffer();
+          matrix = await parseXlsxBuffer(buf);
+        } else {
+          const txt = await file.text();
+          matrix = parseCsvText(txt);
+        }
+        const info = ingestMatrix(file.name, matrix);
+        showToast(`${file.name} 불러오기 완료 (${info.sessions}개 세션 세트, 총 ${info.chambers}개체, ${info.rows}행)`, 'success');
+      } catch (err) {
+        showToast(`${file.name}: ${err.message || '파일 파싱 오류'}`, 'error');
+      }
+    }
+    renderAll();
+  }
+
+  // Bind UI Controls
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', (e) => {
+    handleFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  document.getElementById('btnClearAll').addEventListener('click', () => {
+    state.files = [];
+    state.subjects = [];
+    state.qcSubjectKey = null;
+    state.groupOrder = [];
+    state.groupColors = {};
+    syncBaselineOptions();
+    renderAll();
+    showToast('모든 데이터를 초기화했습니다.');
+  });
+
+  document.getElementById('selMetric').addEventListener('change', (e) => { state.metric = e.target.value; renderAll(); });
+  document.getElementById('selBaseline').addEventListener('change', (e) => { state.baselineDb = parseFloat(e.target.value); renderAll(); });
+  document.getElementById('selPlotMode').addEventListener('change', (e) => { state.plotMode = e.target.value; renderAll(); });
+  document.getElementById('selErrorBar').addEventListener('change', (e) => { state.errorBar = e.target.value; renderAll(); });
+  document.getElementById('selTrim').addEventListener('change', (e) => { state.trimMode = e.target.value; renderAll(); });
+  document.getElementById('chkHeatmap').addEventListener('change', (e) => { state.heatmap = e.target.checked; renderAll(); });
+  document.getElementById('selQcSubject').addEventListener('change', (e) => { state.qcSubjectKey = e.target.value; renderQcCharts(computeAnalysis()); });
+
+  document.getElementById('btnSelectAll').addEventListener('click', () => {
+    state.subjects.forEach(s => { s.active = true; });
+    renderAll();
+  });
+  document.getElementById('btnExcludeLow').addEventListener('click', () => {
+    const analysis = computeAnalysis();
+    let excluded = 0;
+    state.subjects.forEach(s => {
+      const res = analysis.subjectResults.get(s.key);
+      if (res && res.lowSignal && s.active) { s.active = false; excluded++; }
+    });
+    renderAll();
+    showToast(excluded > 0 ? `저신호 챔버 ${excluded}개를 제외했습니다.` : '50 mV 미만의 빈 챔버가 감지되지 않았습니다.');
+  });
+
+  // Tabs
+  document.getElementById('tabsBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    const tab = btn.getAttribute('data-tab');
+    state.activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  });
+
+  // Export & Copy buttons
+  document.getElementById('btnExportXlsx').addEventListener('click', exportXlsx);
+  document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
+  document.getElementById('btnDlAsrPng').addEventListener('click', () => downloadSvgElement('svgAsrChart', 'ASR_Curve', true));
+  document.getElementById('btnDlAsrSvg').addEventListener('click', () => downloadSvgElement('svgAsrChart', 'ASR_Curve', false));
+  document.getElementById('btnDlPpiPng').addEventListener('click', () => downloadSvgElement('svgPpiChart', 'PPI_Inhibition', true));
+  document.getElementById('btnDlPpiSvg').addEventListener('click', () => downloadSvgElement('svgPpiChart', 'PPI_Inhibition', false));
+
+  document.getElementById('btnCopyAsr').addEventListener('click', () => {
+    const a = computeAnalysis();
+    const rows = [['dB', ...a.activeSubjects.map(s => s.name), 'Mean', 'SD', 'SEM']];
+    for (const db of a.asrDbs) {
+      const ov = a.overallAsr[db];
+      rows.push([db, ...a.activeSubjects.map(s => fmt(a.subjectResults.get(s.key).asrMap[db]?.mean, 2)), fmt(ov.mean, 2), fmt(ov.sd, 2), fmt(ov.sem, 2)]);
+    }
+    copyTableText(rows.map(r => r.join('\t')).join('\n'));
+  });
+
+  document.getElementById('btnCopyPpi').addEventListener('click', () => {
+    const a = computeAnalysis();
+    const rows = [['Subject', 'Group', `ASR_${state.baselineDb}`, ...a.ppiDbs.map(d => `PPI_${d}_Pct`), 'Mean_PPI_Pct']];
+    for (const s of a.activeSubjects) {
+      const res = a.subjectResults.get(s.key);
+      rows.push([s.name, s.group, fmt(res.baselineMean, 2), ...a.ppiDbs.map(d => fmt(res.ppiPct[d], 2)), fmt(res.meanPpiPct, 2)]);
+    }
+    copyTableText(rows.map(r => r.join('\t')).join('\n'));
+  });
+
+  // Initial clean empty state (ready for user Excel/CSV upload)
+  syncBaselineOptions();
+  renderAll();
+})();
+</script>
+</body>
+</html>
