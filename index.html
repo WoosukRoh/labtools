@@ -513,18 +513,8 @@
   // =========================================================================
   // [여기만 수정하면 됩니다] 프로그램 목록 (GitHub에서 직접 수정 가능)
   // =========================================================================
-  const INITIAL_TOOLS = [
-    {
-      id: 'srlab-ppi',
-      title: 'SR-LAB ASR / PPI Analyzer',
-      path: './tools/SR_LAB_PPI_Analyzer.html',
-      category: '행동 실험',
-      icon: 'PPI',
-      color: 'linear-gradient(135deg, #2563eb, #06b6d4)',
-      desc: 'SR-LAB Excel(.xlsx) 파일을 불러와 세션·챔버별 ASR 평균(mV Max) 곡선과 120 dB 기준 PPI(%)를 자동 계산하고 그래프·Excel로 내보냅니다.',
-      tags: ['SR-LAB', 'ASR', 'PPI', 'Excel']
-    }
-  ];
+  // 기본 등록 목록은 비워두고, GitHub 저장소의 tools/ 폴더에서 각 HTML의 제목·설명을 자동 추출합니다.
+  const INITIAL_TOOLS = [];
   // =========================================================================
 
   const ICON_COLORS = [
@@ -593,7 +583,10 @@
     });
 
     if (filtered.length === 0) {
-      grid.innerHTML = '<div class="empty-box">조건에 맞는 분석 프로그램이 없습니다.</div>';
+      const msg = state.tools.length === 0
+        ? '<div class="empty-box"><strong>등록된 분석 프로그램이 아직 없습니다.</strong><br><span style="font-size:13px;display:inline-block;margin-top:6px;">GitHub 저장소의 <code>tools/</code> 폴더에 HTML 파일을 올리면 각 프로그램의 제목과 설명을 자동으로 읽어와 카드로 표시합니다.</span></div>'
+        : '<div class="empty-box">검색 조건에 맞는 분석 프로그램이 없습니다.</div>';
+      grid.innerHTML = msg;
       return;
     }
 
@@ -764,26 +757,76 @@
       const htmlFiles = items.filter(it => it.type === 'file' && /\.html?$/i.test(it.name) && it.name.toLowerCase() !== 'index.html');
       let addedCount = 0;
 
-      for (const file of htmlFiles) {
-        const expectedPath = `./tools/${file.name}`;
-        const exists = state.tools.some(t => {
-          const norm = decodeURIComponent(String(t.path || '')).replace(/^\.\//, '').toLowerCase();
-          return norm === `tools/${file.name.toLowerCase()}` || norm.endsWith(`/${file.name.toLowerCase()}`);
-        });
-        if (!exists) {
-          const title = prettifyFilename(file.name);
-          state.tools.push({
-            id: 'gh-' + file.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-            title,
-            path: `./tools/${encodeURIComponent(file.name)}`,
-            category: '자동 감지',
-            icon: makeIconFromName(title),
-            color: ICON_COLORS[state.tools.length % ICON_COLORS.length],
-            desc: 'GitHub 저장소의 tools/ 폴더에서 자동으로 인식된 분석 프로그램입니다.',
-            tags: ['HTML', 'Auto']
-          });
-          addedCount++;
-        }
+      async function extractMetaFromToolFile(file) {
+        const relPath = `./tools/${encodeURIComponent(file.name)}`;
+        const fallbackTitle = prettifyFilename(file.name);
+        let title = fallbackTitle;
+        let desc = '';
+        let category = '분석 툴';
+        let icon = '';
+        let tags = [];
+
+        try {
+          const htmlRes = await fetch(relPath, { cache: 'no-cache' });
+          if (htmlRes.ok) {
+            const htmlText = await htmlRes.text();
+            const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+
+            // 1. Title: <title> -> .brand-title -> <h1>
+            const titleText = (doc.querySelector('title')?.textContent || '').trim()
+              || (doc.querySelector('.brand-title')?.textContent || '').trim()
+              || (doc.querySelector('h1')?.textContent || '').trim();
+            if (titleText) title = titleText;
+
+            // 2. Description: <meta name="description"> -> .brand-sub -> .subtitle -> header p -> first meaningful p
+            const metaDesc = (doc.querySelector('meta[name="description"]')?.getAttribute('content') || '').trim();
+            const subDesc = (doc.querySelector('.brand-sub, .subtitle, .hero p, header p')?.textContent || '').trim();
+            const firstP = Array.from(doc.querySelectorAll('p'))
+              .map(p => (p.textContent || '').trim())
+              .find(t => t.length >= 12 && t.length <= 200) || '';
+            desc = metaDesc || subDesc || firstP || '';
+
+            // 3. Category: <meta name="category">
+            const metaCat = (doc.querySelector('meta[name="category"]')?.getAttribute('content') || '').trim();
+            if (metaCat) category = metaCat;
+
+            // 4. Icon: <meta name="tool-icon"> -> .brand-icon
+            const metaIcon = (doc.querySelector('meta[name="tool-icon"]')?.getAttribute('content') || '').trim();
+            const brandIcon = (doc.querySelector('.brand-icon')?.textContent || '').trim();
+            icon = (metaIcon || brandIcon || '').slice(0, 4);
+
+            // 5. Tags: <meta name="keywords">
+            const metaKeys = (doc.querySelector('meta[name="keywords"]')?.getAttribute('content') || '').trim();
+            if (metaKeys) {
+              tags = metaKeys.split(',').map(s => s.trim()).filter(Boolean).slice(0, 5);
+            }
+          }
+        } catch (_) {}
+
+        if (!icon) icon = makeIconFromName(title);
+        if (tags.length === 0) tags = ['HTML'];
+
+        return {
+          id: 'gh-' + file.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          title,
+          path: relPath,
+          category,
+          icon,
+          desc: desc || `${title} 분석 도구`,
+          tags
+        };
+      }
+
+      const missingFiles = htmlFiles.filter(file => !state.tools.some(t => {
+        const norm = decodeURIComponent(String(t.path || '')).replace(/^\.\//, '').toLowerCase();
+        return norm === `tools/${file.name.toLowerCase()}` || norm.endsWith(`/${file.name.toLowerCase()}`);
+      }));
+
+      const extracted = await Promise.all(missingFiles.map(extractMetaFromToolFile));
+      for (const item of extracted) {
+        item.color = ICON_COLORS[state.tools.length % ICON_COLORS.length];
+        state.tools.push(item);
+        addedCount++;
       }
 
       renderAll();
