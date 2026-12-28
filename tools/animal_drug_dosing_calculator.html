@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Animal Drug Dosing Calculator</title>
+<meta name="description" content="마우스 체중별 주사 투여량(µL)과 약물 희석 농도, 제조하기 쉽게 올림된 총 필요 Stock·Vehicle 조제량을 자동 계산합니다.">
+<meta name="category" content="실험 유틸리티">
+<meta name="keywords" content="Dosing, mg/kg, Injection, Dilution, Mouse">
+<meta name="tool-icon" content="DOSE">
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-light: #64748b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --teal: #0d9488;
+    --teal-soft: #f0fdfa;
+    --warn: #d97706;
+    --warn-soft: #fffbeb;
+    --danger: #e11d48;
+    --danger-soft: #fff1f2;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .topbar {
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-icon {
+    width: 38px;
+    height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0d9488, #2563eb);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 12px;
+    color: #fff;
+    letter-spacing: -0.3px;
+    flex-shrink: 0;
+  }
+  .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; }
+  .brand-sub { font-size: 11.5px; color: #94a3b8; }
+  .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-teal { background: var(--teal); color: #fff; }
+  .btn-teal:hover { background: #0f766e; }
+  .btn-dark { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+  .btn-dark:hover { background: #334155; color: #fff; }
+  .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+  .btn-outline:hover { background: var(--surface-2); border-color: #94a3b8; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-danger-ghost { background: transparent; color: var(--danger); padding: 4px 7px; font-size: 12px; }
+  .btn-danger-ghost:hover { background: var(--danger-soft); }
+
+  /* Layout */
+  .app-layout {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 18px;
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 18px 20px 36px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .app-layout { grid-template-columns: 1fr; padding: 14px; }
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card-title { font-size: 14px; font-weight: 700; color: var(--text); }
+  .card-body { padding: 14px 16px; }
+
+  .sidebar { display: flex; flex-direction: column; gap: 14px; }
+  .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+  /* Form controls */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--surface);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+  textarea { resize: vertical; font-family: var(--mono); font-size: 12px; }
+
+  /* Presets */
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .preset-chip {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .preset-chip:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+
+  /* Segmented switch */
+  .seg-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: var(--bg);
+    padding: 4px;
+    border-radius: 9px;
+    margin-bottom: 12px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 7px 4px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s;
+    line-height: 1.25;
+  }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 12px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-light); }
+  .kpi-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 4px;
+    letter-spacing: -0.4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Recipe Callout */
+  .recipe-box {
+    background: linear-gradient(135deg, #f0fdfa 0%, #eff6ff 100%);
+    border: 1px solid #99f6e4;
+    border-radius: var(--radius);
+    padding: 15px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .recipe-box.error {
+    background: var(--danger-soft);
+    border-color: #fecdd3;
+  }
+  .recipe-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #0f766e;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .recipe-box.error .recipe-title { color: #be123c; }
+  .recipe-eq {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  @media (max-width: 720px) {
+    .recipe-eq { grid-template-columns: 1fr; gap: 6px; }
+    .recipe-op { display: none; }
+  }
+  .recipe-op {
+    font-size: 22px;
+    font-weight: 900;
+    color: #0d9488;
+    text-align: center;
+    user-select: none;
+  }
+  .recipe-item {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .recipe-item.drug { border-color: #93c5fd; background: #ffffff; }
+  .recipe-item.water { border-color: #67e8f9; background: #ffffff; }
+  .recipe-item.total { border-color: #0d9488; background: #f0fdfa; }
+  .recipe-item-label { font-size: 12px; font-weight: 800; color: var(--text-muted); }
+  .recipe-item-val { font-size: 22px; font-weight: 900; color: var(--text); margin-top: 3px; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+  .recipe-item.drug .recipe-item-val { color: #1d4ed8; }
+  .recipe-item.water .recipe-item-val { color: #0284c7; }
+  .recipe-item.total .recipe-item-val { color: #0f766e; }
+  .recipe-item-note { font-size: 11.5px; color: var(--text-light); margin-top: 3px; }
+  .recipe-veh-strip {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px dashed #94a3b8;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Alert banner */
+  .warn-banner {
+    background: var(--warn-soft);
+    border: 1px solid #fde68a;
+    color: #92400e;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: none;
+  }
+  .warn-banner.show { display: block; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; width: 100%; }
+  table.dose-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.dose-table th {
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-weight: 700;
+    font-size: 12px;
+    text-align: right;
+    padding: 10px 10px;
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+  }
+  table.dose-table th:nth-child(1),
+  table.dose-table th:nth-child(2),
+  table.dose-table th:nth-child(3) { text-align: left; }
+  table.dose-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  table.dose-table td:nth-child(1),
+  table.dose-table td:nth-child(2),
+  table.dose-table td:nth-child(3) { text-align: left; }
+  table.dose-table tbody tr:hover { background: #f8fafc; }
+  table.dose-table tr.veh-row { background: #fafafa; color: var(--text-muted); }
+  table.dose-table tr.total-row td {
+    background: #eff6ff;
+    font-weight: 800;
+    border-top: 2px solid #bfdbfe;
+  }
+  .cell-input {
+    padding: 4px 7px !important;
+    font-size: 12.5px !important;
+    width: 96px !important;
+  }
+  .cell-input.num { width: 78px !important; text-align: right; }
+  .cell-select {
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    width: 96px !important;
+  }
+  .vol-highlight {
+    font-weight: 800;
+    color: #1d4ed8;
+    font-size: 14px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge-drug { background: #dbeafe; color: #1d4ed8; }
+  .badge-veh { background: #e2e8f0; color: #475569; }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toast {
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 15px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+  }
+  .toast.success { background: #0f766e; }
+  .toast.error { background: #be123c; }
+
+  @media print {
+    .topbar, .sidebar, .no-print { display: none !important; }
+    .app-layout { display: block; padding: 0; }
+    .card, .kpi-card, .recipe-box { box-shadow: none; break-inside: avoid; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">DOSE</div>
+    <div>
+      <div class="brand-title">Animal Drug Dosing Calculator</div>
+      <div class="brand-sub">마우스 체중별 주사 투여량(µL) &amp; 약물 Stock 희석 계산기</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button type="button" class="btn btn-teal" id="btnCopyTable">Excel/Prism 복사</button>
+    <button type="button" class="btn btn-dark" id="btnExportCsv">CSV 저장</button>
+    <button type="button" class="btn btn-dark" id="btnPrint">인쇄 / PDF</button>
+  </div>
+</header>
+
+<div class="app-layout">
+  <!-- LEFT SIDEBAR: SETTINGS & BULK INPUT -->
+  <aside class="sidebar">
+    <!-- 1. Dose & Concentration Settings -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">1. 투여 조건 설정</div>
+      </div>
+      <div class="card-body">
+        <div class="seg-group" id="modeSwitch">
+          <button type="button" class="seg-btn active" data-mode="volRate">투여 비율 (mL/kg)</button>
+          <button type="button" class="seg-btn" data-mode="fixedConc">고정 농도 (mg/mL)</button>
+        </div>
+
+        <div class="preset-row" id="presetRow">
+          <button type="button" class="preset-chip" data-rate="10">마우스 IP/PO (10 mL/kg)</button>
+          <button type="button" class="preset-chip" data-rate="5">마우스 IV/SC (5 mL/kg)</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="inpDrugName">약물명 (선택)</label>
+            <input type="text" id="inpDrugName" value="Test Drug" placeholder="예: Ketamine">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inpDose">목표 용량 (mg/kg)</label>
+            <input type="number" id="inpDose" value="10" min="0" step="any">
+          </div>
+
+          <div class="form-group" id="grpVolRate">
+            <label class="form-label" for="inpVolRate">투여 부피 비율 (mL/kg)</label>
+            <input type="number" id="inpVolRate" value="10" min="0.1" step="any">
+          </div>
+          <div class="form-group" id="grpFixedConc" style="display:none;">
+            <label class="form-label" for="inpFixedConc">Working 농도 (mg/mL)</label>
+            <input type="number" id="inpFixedConc" value="1" min="0.0001" step="any">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="selRoundMode">총 조제량 올림 (제조 편의)</label>
+            <select id="selRoundMode">
+              <option value="auto" selected>제조 쉽게 자동 올림 (추천)</option>
+              <option value="0.5">0.5 mL 단위로 올림</option>
+              <option value="1">1.0 mL 단위로 올림</option>
+              <option value="exact">올림 안 함 (여유분 %만)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inpOverage">최소 여유분 (%)</label>
+            <input type="number" id="inpOverage" value="15" min="0" max="200" step="5">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inpMw">분자량 MW (g/mol, 선택)</label>
+            <input type="number" id="inpMw" value="" min="0" step="any" placeholder="예: 274.2">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Stock Preparation Mode -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">2. 약물 조제 방식 (Powder / Stock)</div>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label class="form-label" for="selPrepType">원액 형태</label>
+            <select id="selPrepType">
+              <option value="powder" selected>분말 직접 칭량 (Powder, mg)</option>
+              <option value="stockMg">고농도 Stock 희석 (mg/mL)</option>
+              <option value="stockMm">고농도 Stock 희석 (mM, MW 필요)</option>
+            </select>
+          </div>
+          <div class="form-group full" id="grpStockConc" style="display:none;">
+            <label class="form-label" for="inpStockConc" id="lblStockConc">Stock 원액 농도 (mg/mL)</label>
+            <input type="number" id="inpStockConc" value="20" min="0.0001" step="any">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Bulk Weight Paste -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">3. 체중 일괄 붙여넣기 (Excel)</div>
+      </div>
+      <div class="card-body">
+        <div class="form-group">
+          <label class="form-label" for="txtBulk">한 줄에 체중(g) 또는 <code>ID [탭] 체중</code> 형식으로 붙여넣기</label>
+          <textarea id="txtBulk" rows="4" placeholder="예:&#10;M1&#9;24.5&#10;M2&#9;26.1&#10;M3&#9;23.8"></textarea>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnApplyBulk" style="flex:1;">붙여넣기 적용</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnSampleWeights">예시 8마리</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT MAIN PANEL -->
+  <main class="main">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <!-- Safety / Volume Warning -->
+    <div class="warn-banner" id="warnBanner"></div>
+
+    <!-- Bench-ready Preparation Recipe -->
+    <section class="recipe-box" id="recipeBox"></section>
+
+    <!-- Per-Animal Dosing Table -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">개체별 투여량 계산표</div>
+        <div class="no-print" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddRow">+ 개체 추가</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnClearRows">목록 비우기</button>
+        </div>
+      </div>
+      <div class="table-wrap" id="tableWrap"></div>
+    </section>
+  </main>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const state = {
+    mode: 'volRate',       // 'volRate' | 'fixedConc'
+    drugName: 'Test Drug',
+    doseMgKg: 10,
+    volRateMlKg: 10,
+    fixedConcMgMl: 1,
+    roundMode: 'auto',     // 'auto' | '0.5' | '1' | 'exact'
+    overagePct: 15,
+    mw: null,
+    prepType: 'powder',    // 'powder' | 'stockMg' | 'stockMm'
+    stockConc: 20,
+    animals: [
+      { id: 'M1', group: 'Drug', weightG: 24.5 },
+      { id: 'M2', group: 'Drug', weightG: 25.8 },
+      { id: 'M3', group: 'Drug', weightG: 23.4 },
+      { id: 'M4', group: 'Drug', weightG: 26.2 },
+      { id: 'M5', group: 'Vehicle', weightG: 25.0 },
+      { id: 'M6', group: 'Vehicle', weightG: 24.1 }
+    ]
+  };
+
+  function showToast(msg, type = 'info') {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type === 'success' ? ' success' : type === 'error' ? ' error' : '');
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; }, 2600);
+    setTimeout(() => el.remove(), 2900);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmt(val, dec = 2) {
+    if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+    return val.toFixed(dec);
+  }
+
+  function roundUpEasyVolume(rawMl, mode) {
+    if (rawMl <= 0) return 0;
+    if (mode === 'exact') return rawMl;
+    let step = 0.5;
+    if (mode === '0.5') step = 0.5;
+    else if (mode === '1') step = 1.0;
+    else {
+      // 'auto': clean, easy-to-measure bench volumes
+      if (rawMl <= 0.5) step = 0.1;
+      else if (rawMl <= 1.0) step = 0.2;
+      else if (rawMl <= 5.0) step = 0.5;
+      else step = 1.0;
+    }
+    return Math.ceil((rawMl - 1e-9) / step) * step;
+  }
+
+  function compute() {
+    const dose = Math.max(0, Number(state.doseMgKg) || 0);
+    const overFactor = 1 + Math.max(0, Number(state.overagePct) || 0) / 100;
+    let workingConc = 0; // mg/mL
+    let effectiveVolRate = 0; // mL/kg
+    let refWeightG = 25;
+
+    const drugAnimals = state.animals.filter(a => a.group !== 'Vehicle' && Number(a.weightG) > 0);
+    if (drugAnimals.length > 0) {
+      refWeightG = drugAnimals.reduce((acc, a) => acc + Number(a.weightG), 0) / drugAnimals.length;
+    } else if (state.animals.some(a => Number(a.weightG) > 0)) {
+      const valid = state.animals.filter(a => Number(a.weightG) > 0);
+      refWeightG = valid.reduce((acc, a) => acc + Number(a.weightG), 0) / valid.length;
+    }
+
+    if (state.mode === 'volRate') {
+      effectiveVolRate = Math.max(0, Number(state.volRateMlKg) || 0);
+      workingConc = effectiveVolRate > 0 ? dose / effectiveVolRate : 0;
+    } else {
+      workingConc = Math.max(0, Number(state.fixedConcMgMl) || 0);
+      effectiveVolRate = workingConc > 0 ? dose / workingConc : 0;
+    }
+
+    const workingMm = (state.mw && state.mw > 0 && workingConc > 0)
+      ? (workingConc / state.mw) * 1000
+      : null;
+
+    const rows = state.animals.map((a, idx) => {
+      const wG = Math.max(0, Number(a.weightG) || 0);
+      const wKg = wG / 1000;
+      const isVeh = a.group === 'Vehicle';
+      const volMl = effectiveVolRate * wKg;
+      const volUl = volMl * 1000;
+      const drugMg = isVeh ? 0 : dose * wKg;
+      return { idx, ...a, weightG: wG, isVeh, drugMg, volMl, volUl };
+    });
+
+    const drugRows = rows.filter(r => !r.isVeh && r.weightG > 0);
+    const vehRows = rows.filter(r => r.isVeh && r.weightG > 0);
+
+    const exactDrugVolMl = drugRows.reduce((s, r) => s + r.volMl, 0);
+    const rawOverDrugMl = exactDrugVolMl * overFactor;
+    const prepDrugVolMl = roundUpEasyVolume(rawOverDrugMl, state.roundMode);
+
+    const exactVehVolMl = vehRows.reduce((s, r) => s + r.volMl, 0);
+    const rawOverVehMl = exactVehVolMl * overFactor;
+    const prepVehVolMl = roundUpEasyVolume(rawOverVehMl, state.roundMode);
+
+    const totalPowderMg = workingConc * prepDrugVolMl;
+
+    // Stock calculation
+    let stockVolMl = null;
+    let diluentVolMl = null;
+    let prepError = null;
+
+    if (state.prepType === 'stockMg') {
+      const stockMgMl = Number(state.stockConc) || 0;
+      if (stockMgMl <= 0) {
+        prepError = 'Stock 농도(mg/mL)를 0보다 크게 입력해 주세요.';
+      } else if (workingConc > stockMgMl) {
+        prepError = `목표 Working 농도(${fmt(workingConc, 3)} mg/mL)가 Stock 농도(${fmt(stockMgMl, 2)} mg/mL)보다 높습니다. 더 고농도의 Stock을 사용하거나 투여 비율(mL/kg)을 늘려 주세요.`;
+      } else {
+        stockVolMl = (workingConc / stockMgMl) * prepDrugVolMl;
+        diluentVolMl = Math.max(0, prepDrugVolMl - stockVolMl);
+      }
+    } else if (state.prepType === 'stockMm') {
+      const stockMm = Number(state.stockConc) || 0;
+      if (!state.mw || state.mw <= 0) {
+        prepError = 'mM 단위 Stock 희석을 계산하려면 분자량 MW (g/mol)를 입력해 주세요.';
+      } else if (stockMm <= 0) {
+        prepError = 'Stock 농도(mM)를 0보다 크게 입력해 주세요.';
+      } else if (workingMm !== null && workingMm > stockMm) {
+        prepError = `목표 Working 농도(${fmt(workingMm, 3)} mM)가 Stock 농도(${fmt(stockMm, 2)} mM)보다 높습니다.`;
+      } else if (workingMm !== null) {
+        stockVolMl = (workingMm / stockMm) * prepDrugVolMl;
+        diluentVolMl = Math.max(0, prepDrugVolMl - stockVolMl);
+      }
+    }
+
+    return {
+      dose, overFactor, workingConc, workingMm, effectiveVolRate, refWeightG,
+      rows, drugRows, vehRows,
+      exactDrugVolMl, prepDrugVolMl, exactVehVolMl, prepVehVolMl,
+      totalPowderMg, stockVolMl, diluentVolMl, prepError
+    };
+  }
+
+  function renderAll() {
+    const c = compute();
+
+    // 1. KPI Cards
+    const kpiHtml = [
+      {
+        label: '투여 대상 개체 수',
+        value: `${c.drugRows.length + c.vehRows.length}마리`,
+        sub: `약물군 ${c.drugRows.length} · Vehicle ${c.vehRows.length}`
+      },
+      {
+        label: 'Working 용액 농도',
+        value: `${fmt(c.workingConc, 3)} mg/mL`,
+        sub: c.workingMm !== null ? `= ${fmt(c.workingMm, 3)} mM (MW ${state.mw})` : `투여 비율 ${fmt(c.effectiveVolRate, 2)} mL/kg`
+      },
+      {
+        label: state.roundMode === 'exact' ? `총 약물 조제량 (+${state.overagePct}%)` : '총 약물 조제량 (올림)',
+        value: `${fmt(c.prepDrugVolMl, 2)} mL`,
+        sub: `실제 필요 ${fmt(c.exactDrugVolMl, 2)} mL → 제조 쉽게 올림`
+      },
+      {
+        label: state.prepType === 'powder' ? '필요 약물 분말량' : '필요 Stock 원액량',
+        value: state.prepType === 'powder'
+          ? `${fmt(c.totalPowderMg, 2)} mg`
+          : (c.stockVolMl !== null ? (c.stockVolMl < 1 ? `${fmt(c.stockVolMl * 1000, 1)} µL` : `${fmt(c.stockVolMl, 3)} mL`) : '—'),
+        sub: c.vehRows.length > 0 ? `별도 Vehicle군 조제: ${fmt(c.prepVehVolMl, 2)} mL` : `여유분 ${state.overagePct}% 포함`
+      }
+    ].map(k => `
+      <div class="kpi-card">
+        <div class="kpi-label">${escapeHtml(k.label)}</div>
+        <div class="kpi-value">${escapeHtml(k.value)}</div>
+        <div class="kpi-sub">${escapeHtml(k.sub)}</div>
+      </div>
+    `).join('');
+    document.getElementById('kpiGrid').innerHTML = kpiHtml;
+
+    // 2. Warning Banner
+    const warnEl = document.getElementById('warnBanner');
+    const warnings = [];
+    if (c.effectiveVolRate > 20) {
+      warnings.push(`현재 투여 비율이 ${fmt(c.effectiveVolRate, 1)} mL/kg입니다. 마우스 표준 권장 범위(보통 IP/PO 5–10 mL/kg, IV 2–5 mL/kg)를 초과하는지 확인하세요.`);
+    }
+    if (c.effectiveVolRate > 0 && c.effectiveVolRate < 1) {
+      warnings.push(`현재 투여 비율이 ${fmt(c.effectiveVolRate, 2)} mL/kg로 매우 작아 주사 오차가 커질 수 있습니다. Working 농도를 낮추는 것을 권장합니다.`);
+    }
+    if (warnings.length > 0) {
+      warnEl.textContent = '⚠️ ' + warnings.join(' ');
+      warnEl.classList.add('show');
+    } else {
+      warnEl.classList.remove('show');
+    }
+
+    // 3. Recipe Box (Crystal-clear: 약 얼마 + 물 얼마 = 총 얼마)
+    const recipeEl = document.getElementById('recipeBox');
+    if (c.prepError) {
+      recipeEl.className = 'recipe-box error';
+      recipeEl.innerHTML = `<div class="recipe-title">⚠️ 조제 계산 확인 필요</div><div style="font-size:13px;color:#9f1239;">${escapeHtml(c.prepError)}</div>`;
+    } else {
+      recipeEl.className = 'recipe-box';
+      const dName = state.drugName.trim() || '약물';
+      const roundLabel = state.roundMode === 'exact' ? `여유분 +${state.overagePct}%` : '제조 쉽게 올림';
+      const rightHint = `체중 1 g당 ${fmt(c.effectiveVolRate, 1)} µL 투여`;
+
+      let drugLabel = '', drugVal = '', drugNote = '';
+      let waterLabel = '', waterVal = '', waterNote = '';
+      const totalVal = `${fmt(c.prepDrugVolMl, 2)} mL`;
+      const totalNote = `실제 필요 ${fmt(c.exactDrugVolMl, 2)} mL → ${roundLabel}`;
+
+      if (state.prepType === 'powder') {
+        drugLabel = `💊 약 (${escapeHtml(dName)} 분말)`;
+        drugVal = `${fmt(c.totalPowderMg, 2)} mg`;
+        drugNote = `Working ${fmt(c.workingConc, 2)} mg/mL 기준`;
+        waterLabel = '💧 물 (용매 / Vehicle)';
+        waterVal = `${fmt(c.prepDrugVolMl, 2)} mL`;
+        waterNote = `${fmt(c.prepDrugVolMl * 1000, 0)} µL`;
+      } else {
+        const unitStr = state.prepType === 'stockMg' ? `${state.stockConc} mg/mL` : `${state.stockConc} mM`;
+        drugLabel = `💊 약 (Stock ${escapeHtml(unitStr)})`;
+        drugVal = c.stockVolMl !== null
+          ? (c.stockVolMl < 1 ? `${fmt(c.stockVolMl * 1000, 0)} µL` : `${fmt(c.stockVolMl, 2)} mL`)
+          : '—';
+        drugNote = c.stockVolMl > 0 ? `${fmt(c.prepDrugVolMl / c.stockVolMl, 1)}배 희석` : '';
+        waterLabel = '💧 물 (희석 용매)';
+        waterVal = c.diluentVolMl !== null
+          ? (c.diluentVolMl < 1 ? `${fmt(c.diluentVolMl * 1000, 0)} µL` : `${fmt(c.diluentVolMl, 2)} mL`)
+          : '—';
+        waterNote = c.diluentVolMl !== null ? `= ${fmt(c.diluentVolMl * 1000, 0)} µL` : '';
+      }
+
+      const vehStrip = c.vehRows.length > 0
+        ? `<div class="recipe-veh-strip">
+             <span><strong>💧 Vehicle 대조군 별도 준비 (${c.vehRows.length}마리):</strong> 실제 필요 ${fmt(c.exactVehVolMl, 2)} mL →</span>
+             <span style="font-size:15px;font-weight:900;color:#0284c7;">물(용매) 총 ${fmt(c.prepVehVolMl, 2)} mL</span>
+           </div>`
+        : '';
+
+      recipeEl.innerHTML = `
+        <div class="recipe-title">
+          <span>🧪 한눈에 보는 조제 레시피 (${escapeHtml(dName)} · ${fmt(c.dose, 2)} mg/kg)</span>
+          <span style="font-size:12px;font-weight:600;color:#475569;">${escapeHtml(rightHint)}</span>
+        </div>
+        <div class="recipe-eq">
+          <div class="recipe-item drug">
+            <div class="recipe-item-label">${drugLabel}</div>
+            <div class="recipe-item-val">${drugVal}</div>
+            <div class="recipe-item-note">${drugNote}</div>
+          </div>
+          <div class="recipe-op">+</div>
+          <div class="recipe-item water">
+            <div class="recipe-item-label">${waterLabel}</div>
+            <div class="recipe-item-val">${waterVal}</div>
+            <div class="recipe-item-note">${waterNote}</div>
+          </div>
+          <div class="recipe-op">=</div>
+          <div class="recipe-item total">
+            <div class="recipe-item-label">🧪 총 조제량</div>
+            <div class="recipe-item-val">${totalVal}</div>
+            <div class="recipe-item-note">${totalNote}</div>
+          </div>
+        </div>
+        ${vehStrip}
+      `;
+    }
+
+    // 4. Animal Dosing Table
+    const wrap = document.getElementById('tableWrap');
+    if (c.rows.length === 0) {
+      wrap.innerHTML = '<div style="text-align:center;padding:36px;color:#64748b;">개체 체중이 없습니다. 상단 "+ 개체 추가" 또는 좌측 붙여넣기를 이용해 입력해 주세요.</div>';
+      return;
+    }
+
+    let html = `<table class="dose-table"><thead><tr>
+      <th>#</th>
+      <th>개체 ID</th>
+      <th>그룹</th>
+      <th>체중 (g)</th>
+      <th>투여 약물량 (µg)</th>
+      <th>주사량 (µL)</th>
+      <th class="no-print">삭제</th>
+    </tr></thead><tbody>`;
+
+    for (const r of c.rows) {
+      html += `<tr class="${r.isVeh ? 'veh-row' : ''}" data-idx="${r.idx}">
+        <td style="color:#64748b;font-weight:600;">${r.idx + 1}</td>
+        <td><input type="text" class="cell-input inp-id" value="${escapeHtml(r.id)}"></td>
+        <td>
+          <select class="cell-select sel-grp">
+            <option value="Drug" ${!r.isVeh ? 'selected' : ''}>Drug</option>
+            <option value="Vehicle" ${r.isVeh ? 'selected' : ''}>Vehicle</option>
+          </select>
+        </td>
+        <td><input type="number" class="cell-input num inp-wt" value="${r.weightG}" min="0" step="0.1"></td>
+        <td>${r.isVeh ? '<span class="badge badge-veh">Vehicle</span>' : fmt(r.drugMg * 1000, 1)}</td>
+        <td class="vol-highlight">${fmt(r.volUl, 1)} µL</td>
+        <td class="no-print"><button type="button" class="btn-danger-ghost btn-del">✕</button></td>
+      </tr>`;
+    }
+
+    const totalWt = c.rows.reduce((s, r) => s + r.weightG, 0);
+    const totalDrugUg = c.rows.reduce((s, r) => s + r.drugMg * 1000, 0);
+    const totalVolUl = c.rows.reduce((s, r) => s + r.volUl, 0);
+    html += `<tr class="total-row">
+      <td colspan="3">합계 (${c.rows.length}마리 · 평균 체중 ${fmt(totalWt / c.rows.length, 1)} g)</td>
+      <td>${fmt(totalWt, 1)} g</td>
+      <td>${fmt(totalDrugUg, 1)} µg</td>
+      <td>${fmt(totalVolUl, 1)} µL</td>
+      <td class="no-print"></td>
+    </tr>`;
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+
+    // Bind inline row listeners
+    wrap.querySelectorAll('tbody tr[data-idx]').forEach(tr => {
+      const idx = parseInt(tr.getAttribute('data-idx'), 10);
+      tr.querySelector('.inp-id').addEventListener('change', (e) => {
+        state.animals[idx].id = e.target.value.trim() || `M${idx + 1}`;
+      });
+      tr.querySelector('.sel-grp').addEventListener('change', (e) => {
+        state.animals[idx].group = e.target.value;
+        renderAll();
+      });
+      tr.querySelector('.inp-wt').addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        state.animals[idx].weightG = Number.isFinite(v) ? v : 0;
+        updateRowAndSummaryOnly();
+      });
+      tr.querySelector('.btn-del').addEventListener('click', () => {
+        state.animals.splice(idx, 1);
+        renderAll();
+      });
+    });
+  }
+
+  // Avoid losing focus while typing weight numbers
+  function updateRowAndSummaryOnly() {
+    const c = compute();
+    // Update KPI, warnings, recipe, and numeric cells in-place
+    const kpiGrid = document.getElementById('kpiGrid');
+    const activeEl = document.activeElement;
+    const activeIdx = activeEl?.closest('tr')?.getAttribute('data-idx');
+    const selStart = activeEl?.selectionStart;
+    renderAll();
+    if (activeIdx !== null && activeIdx !== undefined) {
+      const nextInp = document.querySelector(`tr[data-idx="${activeIdx}"] .inp-wt`);
+      if (nextInp) {
+        nextInp.focus();
+        if (typeof selStart === 'number') {
+          try { nextInp.setSelectionRange(selStart, selStart); } catch (_) {}
+        }
+      }
+    }
+  }
+
+  function syncModeUI() {
+    document.querySelectorAll('#modeSwitch .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-mode') === state.mode);
+    });
+    document.getElementById('grpVolRate').style.display = state.mode === 'volRate' ? '' : 'none';
+    document.getElementById('grpFixedConc').style.display = state.mode === 'fixedConc' ? '' : 'none';
+    document.getElementById('presetRow').style.display = state.mode === 'volRate' ? 'flex' : 'none';
+  }
+
+  function syncPrepUI() {
+    const isStock = state.prepType !== 'powder';
+    document.getElementById('grpStockConc').style.display = isStock ? '' : 'none';
+    document.getElementById('lblStockConc').textContent =
+      state.prepType === 'stockMm' ? 'Stock 원액 농도 (mM)' : 'Stock 원액 농도 (mg/mL)';
+  }
+
+  // Event bindings
+  document.getElementById('modeSwitch').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    state.mode = btn.getAttribute('data-mode');
+    syncModeUI();
+    renderAll();
+  });
+
+  document.getElementById('presetRow').addEventListener('click', (e) => {
+    const chip = e.target.closest('.preset-chip');
+    if (!chip) return;
+    const rate = parseFloat(chip.getAttribute('data-rate'));
+    if (Number.isFinite(rate)) {
+      state.volRateMlKg = rate;
+      document.getElementById('inpVolRate').value = String(rate);
+      renderAll();
+    }
+  });
+
+  document.getElementById('inpDrugName').addEventListener('input', (e) => { state.drugName = e.target.value; renderAll(); });
+  document.getElementById('inpDose').addEventListener('input', (e) => { state.doseMgKg = parseFloat(e.target.value) || 0; renderAll(); });
+  document.getElementById('inpVolRate').addEventListener('input', (e) => { state.volRateMlKg = parseFloat(e.target.value) || 0; renderAll(); });
+  document.getElementById('selRoundMode').addEventListener('change', (e) => { state.roundMode = e.target.value; renderAll(); });
+  document.getElementById('inpFixedConc').addEventListener('input', (e) => { state.fixedConcMgMl = parseFloat(e.target.value) || 0; renderAll(); });
+  document.getElementById('inpOverage').addEventListener('input', (e) => { state.overagePct = parseFloat(e.target.value) || 0; renderAll(); });
+  document.getElementById('inpMw').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    state.mw = Number.isFinite(v) && v > 0 ? v : null;
+    renderAll();
+  });
+  document.getElementById('selPrepType').addEventListener('change', (e) => {
+    state.prepType = e.target.value;
+    syncPrepUI();
+    renderAll();
+  });
+  document.getElementById('inpStockConc').addEventListener('input', (e) => {
+    state.stockConc = parseFloat(e.target.value) || 0;
+    renderAll();
+  });
+
+  document.getElementById('btnAddRow').addEventListener('click', () => {
+    state.animals.push({ id: `M${state.animals.length + 1}`, group: 'Drug', weightG: 25.0 });
+    renderAll();
+  });
+
+  document.getElementById('btnClearRows').addEventListener('click', () => {
+    state.animals = [];
+    renderAll();
+    showToast('개체 목록을 비웠습니다.');
+  });
+
+  document.getElementById('btnSampleWeights').addEventListener('click', () => {
+    state.animals = [
+      { id: 'M1', group: 'Drug', weightG: 24.5 },
+      { id: 'M2', group: 'Drug', weightG: 25.8 },
+      { id: 'M3', group: 'Drug', weightG: 23.4 },
+      { id: 'M4', group: 'Drug', weightG: 26.2 },
+      { id: 'M5', group: 'Vehicle', weightG: 25.0 },
+      { id: 'M6', group: 'Vehicle', weightG: 24.1 },
+      { id: 'M7', group: 'Vehicle', weightG: 26.5 },
+      { id: 'M8', group: 'Vehicle', weightG: 23.9 }
+    ];
+    renderAll();
+    showToast('예시 마우스 8마리 체중을 불러왔습니다.', 'success');
+  });
+
+  document.getElementById('btnApplyBulk').addEventListener('click', () => {
+    const raw = document.getElementById('txtBulk').value.trim();
+    if (!raw) { showToast('붙여넣을 체중 데이터를 입력해 주세요.', 'error'); return; }
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const parsed = [];
+    lines.forEach((line, idx) => {
+      const parts = line.split(/[\t,]+/).map(p => p.trim()).filter(Boolean);
+      if (parts.length === 1) {
+        const wt = parseFloat(parts[0]);
+        if (Number.isFinite(wt)) parsed.push({ id: `M${idx + 1}`, group: 'Drug', weightG: wt });
+      } else if (parts.length === 2) {
+        const wt = parseFloat(parts[1]);
+        if (Number.isFinite(wt)) parsed.push({ id: parts[0], group: 'Drug', weightG: wt });
+      } else if (parts.length >= 3) {
+        const wt = parseFloat(parts[parts.length - 1]);
+        const grp = /veh|saline|con|ctrl/i.test(parts[1]) ? 'Vehicle' : 'Drug';
+        if (Number.isFinite(wt)) parsed.push({ id: parts[0], group: grp, weightG: wt });
+      }
+    });
+    if (parsed.length === 0) {
+      showToast('인식된 체중 숫자가 없습니다. 형식을 확인해 주세요.', 'error');
+      return;
+    }
+    state.animals = parsed;
+    document.getElementById('txtBulk').value = '';
+    renderAll();
+    showToast(`${parsed.length}마리 체중을 적용했습니다.`, 'success');
+  });
+
+  // Export & Copy
+  document.getElementById('btnCopyTable').addEventListener('click', () => {
+    const c = compute();
+    const lines = [
+      ['ID', 'Group', 'Weight_g', 'Dose_ug', 'Volume_uL'].join('\t'),
+      ...c.rows.map(r => [r.id, r.group, fmt(r.weightG, 1), r.isVeh ? 0 : fmt(r.drugMg * 1000, 1), fmt(r.volUl, 1)].join('\t'))
+    ];
+    const tsv = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(tsv).then(() => showToast('클립보드에 복사했습니다 (Excel에 바로 붙여넣기 가능).', 'success'))
+        .catch(() => fallbackCopy(tsv));
+    } else {
+      fallbackCopy(tsv);
+    }
+  });
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast('클립보드에 복사했습니다.', 'success'); }
+    catch (_) { showToast('복사에 실패했습니다.', 'error'); }
+    ta.remove();
+  }
+
+  document.getElementById('btnExportCsv').addEventListener('click', () => {
+    const c = compute();
+    const lines = [
+      `Drug,${state.drugName},Dose(mg/kg),${c.dose},Working(mg/mL),${fmt(c.workingConc, 4)},Overage(%),${state.overagePct}`,
+      '',
+      'ID,Group,Weight_g,Dose_ug,Volume_uL',
+      ...c.rows.map(r => [
+        `"${r.id.replace(/"/g, '""')}"`,
+        r.group,
+        fmt(r.weightG, 1),
+        r.isVeh ? 0 : fmt(r.drugMg * 1000, 1),
+        fmt(r.volUl, 1)
+      ].join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Dosing_${(state.drugName || 'Drug').replace(/[^a-zA-Z0-9가-힣_-]+/g, '_')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('CSV 파일을 저장했습니다.', 'success');
+  });
+
+  document.getElementById('btnPrint').addEventListener('click', () => window.print());
+
+  syncModeUI();
+  syncPrepUI();
+  renderAll();
+})();
+</script>
+</body>
+</html>
