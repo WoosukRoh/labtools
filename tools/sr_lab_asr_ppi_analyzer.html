@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SR-LAB ASR / PPI Analyzer</title>
+<meta name="description" content="SR-LAB Excel(.xlsx) 파일을 불러와 중복 스코어링 자동 제거, 성별·그룹별 ASR 평균 곡선과 PPI(%) 계산 및 작업 상태 저장·복원을 지원합니다.">
+<meta name="category" content="행동 실험">
+<meta name="keywords" content="SR-LAB, ASR, PPI, Excel">
 <style>
   :root {
     --bg: #f1f5f9;
@@ -318,11 +321,11 @@
   .subject-inputs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 5px;
   }
-  .subject-inputs input {
+  .subject-inputs input, .subject-inputs select {
     padding: 4px 7px;
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .subject-meta {
     margin-top: 5px;
@@ -640,7 +643,7 @@
         <div class="dropzone" id="dropzone" role="button" tabindex="0">
           <div class="dropzone-icon">📂</div>
           <div class="dropzone-title">Excel (.xlsx) / CSV 파일 드래그 또는 클릭</div>
-          <div class="dropzone-sub">여러 파일 동시 선택 가능 · .accdb는 SR-LAB에서 Excel로 변환 후 사용</div>
+          <div class="dropzone-sub">여러 파일 동시 선택 가능 · 저장한 결과(.xlsx)를 다시 올리면 이전 화면 그대로 복원</div>
           <input type="file" id="fileInput" accept=".xlsx,.csv,.tsv,.txt,.accdb" multiple hidden>
         </div>
         <div class="file-actions">
@@ -682,6 +685,15 @@
             <select id="selErrorBar">
               <option value="sem" selected>SEM (표준오차)</option>
               <option value="sd">SD (표준편차)</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label class="form-label" for="selSexMode">성별 구분 / 필터</label>
+            <select id="selSexMode">
+              <option value="all" selected>전체 합산 (성별 무관)</option>
+              <option value="split">성별 분리 비교 (그룹 × 성별)</option>
+              <option value="M">수컷(M)만 보기</option>
+              <option value="F">암컷(F)만 보기</option>
             </select>
           </div>
           <div class="form-group full">
@@ -834,10 +846,12 @@
     errorBar: 'sem',
     trimMode: 'none',
     heatmap: true,
+    sexMode: 'all',        // 'all' | 'split' | 'M' | 'F'
     activeTab: 'charts',
     qcSubjectKey: null,
     groupOrder: [],
-    groupColors: {}
+    groupColors: {},
+    subjectPlotOrder: []   // visual order for Individual plot only; state.subjects NEVER reorders!
   };
 
   let nextFileSeq = 1;
@@ -1087,6 +1101,24 @@
       return matrix;
     }
 
+    // Check if this .xlsx is a saved SR-LAB Analyzer result containing an App_State sheet
+    const appStateCand = sheetCandidates.find(c => /^app_state$/i.test(c.name.trim()));
+    if (appStateCand) {
+      const sm = await readSheetMatrix(appStateCand.path);
+      const chunks = [];
+      for (let r = 1; r < sm.length; r++) {
+        if (sm[r] && sm[r][1]) chunks.push(String(sm[r][1]));
+      }
+      if (chunks.length > 0) {
+        try {
+          const parsedState = JSON.parse(chunks.join(''));
+          if (parsedState && Array.isArray(parsedState.subjects)) {
+            return { __restoredState: parsedState };
+          }
+        } catch (_) {}
+      }
+    }
+
     let firstMatrix = null;
     for (const cand of sheetCandidates) {
       const m = await readSheetMatrix(cand.path);
@@ -1138,6 +1170,8 @@
   const CHANNEL_ALIASES = ['channelid', 'channel', 'ch', 'chan'];
   const SESSION_ALIASES = ['sessionid', 'session', 'runid', 'run'];
   const SUBJECT_ALIASES = ['subjectid', 'subject', 'animalid', 'animal', 'mouseid'];
+  const CODE_ALIASES = ['id', 'code', 'subjectcode', 'animalcode', 'mousecode', 'eartag', 'tag'];
+  const SEX_ALIASES = ['sex', 'gender'];
   const GROUP_ALIASES = ['groupid', 'group', 'genotype', 'treatment'];
   const VSTART_ALIASES = ['vstart', 'mvstart', 'startmv'];
   const TMAX_ALIASES = ['tmax', 'timemax'];
@@ -1188,6 +1222,8 @@
     const iChannel = idx(CHANNEL_ALIASES);
     const iSession = idx(SESSION_ALIASES);
     const iSubject = idx(SUBJECT_ALIASES);
+    const iCode = idx(CODE_ALIASES);
+    const iSex = idx(SEX_ALIASES);
     const iGroup = idx(GROUP_ALIASES);
     const iVStart = idx(VSTART_ALIASES);
     const iMvMax = idx(MV_MAX_ALIASES);
@@ -1246,6 +1282,8 @@
         dB: info.dB,
         chamberRaw: explicitChamber || explicitChannel,
         rawSubj: iSubject !== -1 ? String(row[iSubject] ?? '').trim() : '',
+        rawCode: iCode !== -1 ? String(row[iCode] ?? '').trim() : '',
+        rawSex: iSex !== -1 ? String(row[iSex] ?? '').trim().toUpperCase() : '',
         rawGrp: iGroup !== -1 ? String(row[iGroup] ?? '').trim() : '',
         V_Start: iVStart !== -1 ? (parseFloat(row[iVStart]) || 0) : 0,
         mV_Max: mvMax,
@@ -1313,12 +1351,29 @@
       }
     }
 
+    // Pass 2: Detect & remove duplicate re-scored rows (same session, chamber, trialNum, trialId, mV_Max, T_Max, mV_Avg)
+    const seenTrialKeys = new Set();
+    const dedupedRecords = [];
+    let duplicateCount = 0;
+    const dupSessions = new Set();
+
+    for (const rec of rawRecords) {
+      const dupKey = `${rec.sessionId}::${rec.chamberId}::${rec.trialNum ?? ''}::${rec.trialId}::${rec.mV_Max}::${rec.T_Max}::${rec.mV_Avg}`;
+      if (rec.trialNum !== null && seenTrialKeys.has(dupKey)) {
+        duplicateCount++;
+        if (rec.sessionId) dupSessions.add(rec.sessionId);
+        continue;
+      }
+      if (rec.trialNum !== null) seenTrialKeys.add(dupKey);
+      dedupedRecords.push(rec);
+    }
+
     const fileId = 'f_' + (nextFileSeq++);
     const byUnit = new Map();
     const sessionSetSet = new Set();
     let validRows = 0;
 
-    for (const rec of rawRecords) {
+    for (const rec of dedupedRecords) {
       const sessionSet = extractSessionSet(rec.sessionId);
       sessionSetSet.add(sessionSet);
       const unitKey = `${sessionSet}::${rec.chamberId}`;
@@ -1342,6 +1397,8 @@
           chamberId: rec.chamberId,
           sessionIds: new Set(),
           rawSubj: rec.rawSubj,
+          rawCode: rec.rawCode,
+          rawSex: rec.rawSex,
           rawGrp: rec.rawGrp,
           trials: []
         });
@@ -1349,6 +1406,8 @@
       const u = byUnit.get(unitKey);
       if (rec.sessionId) u.sessionIds.add(rec.sessionId);
       if (!u.rawSubj && rec.rawSubj) u.rawSubj = rec.rawSubj;
+      if (!u.rawCode && rec.rawCode) u.rawCode = rec.rawCode;
+      if (!u.rawSex && rec.rawSex) u.rawSex = rec.rawSex;
       if (!u.rawGrp && rec.rawGrp) u.rawGrp = rec.rawGrp;
       u.trials.push(trialObj);
       validRows++;
@@ -1359,7 +1418,7 @@
     }
 
     const sessionCount = sessionSetSet.size;
-    state.files.push({ id: fileId, name: fileName, rowCount: validRows, sessionCount });
+    state.files.push({ id: fileId, name: fileName, rowCount: validRows, sessionCount, duplicateCount, dupSessions: Array.from(dupSessions) });
     const defaultGroup = inferGroupFromFilename(fileName);
     const sortedEntries = Array.from(byUnit.values()).sort((a, b) => {
       const sCmp = naturalCompare(a.sessionSet, b.sessionSet);
@@ -1376,26 +1435,31 @@
       const defaultName = multiSession
         ? `${multiFilePrefix}S${entry.sessionSet}-Ch${entry.chamberId}`
         : `${multiFilePrefix}Ch ${entry.chamberId}`;
+      const normSex = /^m(ale)?$|^수컷$/i.test(entry.rawSex) ? 'M' : (/^f(emale)?$|^암컷$/i.test(entry.rawSex) ? 'F' : '');
+      const subjKey = `${fileId}_s_${entry.sessionSet}_ch_${entry.chamberId}`;
       state.subjects.push({
-        key: `${fileId}_s_${entry.sessionSet}_ch_${entry.chamberId}`,
+        key: subjKey,
         fileId,
         fileName,
         sessionSet: entry.sessionSet,
         sessionLabel: sessionPairLabel,
         chamberId: entry.chamberId,
         name: entry.rawSubj || defaultName,
+        code: entry.rawCode || '',
+        sex: normSex,
         group: entry.rawGrp || defaultGroup,
         active: true,
         color,
         trials: entry.trials
       });
+      state.subjectPlotOrder.push(subjKey);
     }
 
     syncBaselineOptions();
     if (!state.qcSubjectKey && state.subjects.length > 0) {
       state.qcSubjectKey = state.subjects[0].key;
     }
-    return { chambers: sortedEntries.length, sessions: sessionCount, rows: validRows };
+    return { chambers: sortedEntries.length, sessions: sessionCount, rows: validRows, duplicateCount, dupSessions: Array.from(dupSessions) };
   }
 
   function syncBaselineOptions() {
@@ -1448,10 +1512,33 @@
     return Array.from(set).sort((a, b) => a - b);
   }
 
+  function getEffectiveGroupName(s) {
+    const base = (s.group || 'Default').trim() || 'Default';
+    if (state.sexMode === 'split') {
+      const sexTag = s.sex === 'M' ? 'M' : (s.sex === 'F' ? 'F' : '미지정');
+      return `${base} (${sexTag})`;
+    }
+    return base;
+  }
+
   function computeAnalysis() {
     const asrDbs = getAllAsrDbs();
     const ppiDbs = getAllPpiDbs();
-    const activeSubjects = state.subjects.filter(s => s.active);
+    const activeInFileOrder = state.subjects.filter(s => {
+      if (!s.active) return false;
+      if (state.sexMode === 'M') return s.sex === 'M';
+      if (state.sexMode === 'F') return s.sex === 'F';
+      return true;
+    });
+
+    // Keep visual subjectPlotOrder synced without touching state.subjects (file upload order)
+    const allKeys = state.subjects.map(s => s.key);
+    state.subjectPlotOrder = state.subjectPlotOrder.filter(k => allKeys.includes(k));
+    for (const k of allKeys) {
+      if (!state.subjectPlotOrder.includes(k)) state.subjectPlotOrder.push(k);
+    }
+    const plotRank = new Map(state.subjectPlotOrder.map((k, i) => [k, i]));
+    const activeSubjects = activeInFileOrder.slice().sort((a, b) => (plotRank.get(a.key) ?? 9999) - (plotRank.get(b.key) ?? 9999));
     const metric = state.metric;
     const trim = state.trimMode;
     const baseDb = state.baselineDb;
@@ -1488,8 +1575,8 @@
 
     // Group aggregation (respecting user-defined groupOrder & stable group colors)
     const presentGroups = [];
-    for (const s of activeSubjects) {
-      const g = (s.group || 'Default').trim() || 'Default';
+    for (const s of activeInFileOrder) {
+      const g = getEffectiveGroupName(s);
       if (!presentGroups.includes(g)) presentGroups.push(g);
     }
     state.groupOrder = state.groupOrder.filter(g => presentGroups.includes(g));
@@ -1503,7 +1590,7 @@
         const usedCount = Object.keys(state.groupColors).length;
         state.groupColors[gName] = PALETTE[usedCount % PALETTE.length];
       }
-      const members = activeSubjects.filter(s => ((s.group || 'Default').trim() || 'Default') === gName);
+      const members = activeSubjects.filter(s => getEffectiveGroupName(s) === gName);
       const asrByDb = {};
       for (const db of asrDbs) {
         const means = members.map(m => subjectResults.get(m.key).asrMap[db]?.mean).filter(v => Number.isFinite(v));
@@ -1545,7 +1632,7 @@
     const overallBaseline = calcStats(activeSubjects.map(m => subjectResults.get(m.key).baselineMean).filter(v => Number.isFinite(v)), 'none');
     const overallMeanPpi = calcStats(activeSubjects.map(m => subjectResults.get(m.key).meanPpiPct).filter(v => Number.isFinite(v)), 'none');
 
-    return { asrDbs, ppiDbs, activeSubjects, subjectResults, groups, overallAsr, overallPpiPct, overallBaseline, overallMeanPpi };
+    return { asrDbs, ppiDbs, activeSubjects, activeInFileOrder, subjectResults, groups, overallAsr, overallPpiPct, overallBaseline, overallMeanPpi };
   }
 
   // ==================== TOOLTIP ====================
@@ -1600,32 +1687,21 @@
     if (fromIdx === -1 || toIdx === -1) return;
     state.groupOrder.splice(fromIdx, 1);
     state.groupOrder.splice(toIdx, 0, fromName);
-
-    // Sync state.subjects order to follow the new groupOrder (preserving relative order within each group)
-    const orderRank = new Map(state.groupOrder.map((g, i) => [g, i]));
-    const indexed = state.subjects.map((subj, idx) => ({ subj, idx }));
-    indexed.sort((a, b) => {
-      const ga = (a.subj.group || 'Default').trim() || 'Default';
-      const gb = (b.subj.group || 'Default').trim() || 'Default';
-      const ra = orderRank.has(ga) ? orderRank.get(ga) : 9999;
-      const rb = orderRank.has(gb) ? orderRank.get(gb) : 9999;
-      if (ra !== rb) return ra - rb;
-      return a.idx - b.idx;
-    });
-    state.subjects = indexed.map(x => x.subj);
+    // Keep state.subjects strictly in file-upload order! Only update graph/export group order.
     renderAll();
-    showToast(`그룹 순서 변경: ${state.groupOrder.join(' → ')}`, 'success');
+    showToast(`그래프 그룹 순서 변경: ${state.groupOrder.join(' → ')}`, 'success');
   }
 
   function reorderSubject(fromKey, toKey) {
     if (!fromKey || !toKey || fromKey === toKey) return;
-    const fromIdx = state.subjects.findIndex(s => s.key === fromKey);
-    const toIdx = state.subjects.findIndex(s => s.key === toKey);
+    const fromIdx = state.subjectPlotOrder.indexOf(fromKey);
+    const toIdx = state.subjectPlotOrder.indexOf(toKey);
     if (fromIdx === -1 || toIdx === -1) return;
-    const [moved] = state.subjects.splice(fromIdx, 1);
-    state.subjects.splice(toIdx, 0, moved);
+    state.subjectPlotOrder.splice(fromIdx, 1);
+    state.subjectPlotOrder.splice(toIdx, 0, fromKey);
+    const moved = state.subjects.find(s => s.key === fromKey);
     renderAll();
-    showToast(`개체 순서를 변경했습니다 (${moved.name}).`, 'success');
+    showToast(`그래프 개체 순서를 변경했습니다 (${moved ? moved.name : ''}).`, 'success');
   }
 
   function renderDraggableLegend(legendEl, legendItems, showBarHint = false) {
@@ -2316,7 +2392,7 @@
       return;
     }
 
-    let html = '<table class="data-table"><thead><tr><th>Subject (Chamber)</th><th>Session</th><th>Group</th>';
+    let html = '<table class="data-table"><thead><tr><th>Subject (Chamber)</th><th>Code</th><th>Sex</th><th>Session</th><th>Group</th>';
     html += `<th>ASR ${state.baselineDb} dB (mV)</th>`;
     for (const db of ppiDbs) html += `<th>PPI ${db} dB (mV)</th>`;
     for (const db of ppiDbs) html += `<th>PPI ${db} dB (%)</th>`;
@@ -2325,6 +2401,8 @@
     for (const s of activeSubjects) {
       const res = subjectResults.get(s.key);
       html += `<tr><td><span class="color-dot" style="background:${s.color};margin-right:6px;"></span>${escapeHtml(s.name)} <span style="color:#64748b;font-weight:500;">(Ch ${escapeHtml(s.chamberId)})</span></td>`;
+      html += `<td style="text-align:left;color:#475569;">${escapeHtml(s.code || '—')}</td>`;
+      html += `<td style="text-align:left;color:#475569;">${escapeHtml(s.sex || '—')}</td>`;
       html += `<td style="text-align:left;color:#475569;"><span class="badge badge-teal">${escapeHtml(s.sessionLabel || 'Set 1')}</span></td>`;
       html += `<td style="text-align:left;color:#475569;">${escapeHtml(s.group)}</td>`;
       html += `<td>${fmt(res.baselineMean, 1)}</td>`;
@@ -2337,7 +2415,7 @@
     }
 
     // Summary rows: Mean, SD, SEM
-    html += `<tr class="summary-row"><td>Mean (N=${activeSubjects.length})</td><td></td><td></td><td>${fmt(overallBaseline.mean, 2)}</td>`;
+    html += `<tr class="summary-row"><td>Mean (N=${activeSubjects.length})</td><td></td><td></td><td></td><td></td><td>${fmt(overallBaseline.mean, 2)}</td>`;
     for (const db of ppiDbs) {
       const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
       html += `<td>${fmt(rawSt.mean, 2)}</td>`;
@@ -2345,7 +2423,7 @@
     for (const db of ppiDbs) html += `<td>${fmt(overallPpiPct[db]?.mean, 2)}%</td>`;
     html += `<td>${fmt(overallMeanPpi.mean, 2)}%</td></tr>`;
 
-    html += `<tr class="summary-sub"><td>SD</td><td></td><td></td><td>${fmt(overallBaseline.sd, 2)}</td>`;
+    html += `<tr class="summary-sub"><td>SD</td><td></td><td></td><td></td><td></td><td>${fmt(overallBaseline.sd, 2)}</td>`;
     for (const db of ppiDbs) {
       const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
       html += `<td>${fmt(rawSt.sd, 2)}</td>`;
@@ -2353,7 +2431,7 @@
     for (const db of ppiDbs) html += `<td>${fmt(overallPpiPct[db]?.sd, 2)}%</td>`;
     html += `<td>${fmt(overallMeanPpi.sd, 2)}%</td></tr>`;
 
-    html += `<tr class="summary-sub"><td>SEM</td><td></td><td></td><td>${fmt(overallBaseline.sem, 2)}</td>`;
+    html += `<tr class="summary-sub"><td>SEM</td><td></td><td></td><td></td><td></td><td>${fmt(overallBaseline.sem, 2)}</td>`;
     for (const db of ppiDbs) {
       const rawSt = calcStats(activeSubjects.map(s => subjectResults.get(s.key).ppiMap[db]?.mean).filter(Number.isFinite));
       html += `<td>${fmt(rawSt.sem, 2)}</td>`;
@@ -2371,7 +2449,7 @@
     fList.innerHTML = state.files.map(f => `
       <div class="file-chip">
         <span class="file-chip-name" title="${escapeHtml(f.name)}">📄 ${escapeHtml(f.name)}</span>
-        <span class="file-chip-meta">${f.sessionCount || 1}세트 · ${f.rowCount}행</span>
+        <span class="file-chip-meta">${f.sessionCount || 1}세트 · ${f.rowCount}행${f.duplicateCount > 0 ? ` · <span style="color:#d97706;font-weight:700;">중복 ${f.duplicateCount}제거</span>` : ''}</span>
         <button type="button" class="btn-danger-ghost btn-remove-file" data-fid="${escapeHtml(f.id)}" title="파일 제거">✕</button>
       </div>
     `).join('');
@@ -2413,8 +2491,14 @@
             ${warnBadge}
           </div>
           <div class="subject-inputs">
-            <input type="text" class="inp-subj-name" value="${escapeHtml(s.name)}" placeholder="개체 ID">
+            <input type="text" class="inp-subj-name" value="${escapeHtml(s.name)}" placeholder="개체명 (예: a1-1)">
+            <input type="text" class="inp-subj-code" value="${escapeHtml(s.code || '')}" placeholder="개체 코드">
             <input type="text" class="inp-subj-group" value="${escapeHtml(s.group)}" placeholder="그룹 (예: WT, KO)">
+            <select class="sel-subj-sex" title="성별">
+              <option value="" ${!s.sex ? 'selected' : ''}>성별: 미지정</option>
+              <option value="M" ${s.sex === 'M' ? 'selected' : ''}>수컷 (M)</option>
+              <option value="F" ${s.sex === 'F' ? 'selected' : ''}>암컷 (F)</option>
+            </select>
           </div>
           <div class="subject-meta">
             <span>${escapeHtml(baseText)}</span>
@@ -2437,8 +2521,16 @@
         subj.name = e.target.value.trim() || `Ch ${subj.chamberId}`;
         renderAll();
       });
+      card.querySelector('.inp-subj-code').addEventListener('change', (e) => {
+        subj.code = e.target.value.trim();
+        renderAll();
+      });
       card.querySelector('.inp-subj-group').addEventListener('change', (e) => {
         subj.group = e.target.value.trim() || 'Default';
+        renderAll();
+      });
+      card.querySelector('.sel-subj-sex').addEventListener('change', (e) => {
+        subj.sex = e.target.value;
         renderAll();
       });
     });
@@ -2563,72 +2655,120 @@
 
   function exportXlsx() {
     const analysis = computeAnalysis();
-    const { asrDbs, ppiDbs, activeSubjects, subjectResults, overallAsr, overallBaseline, overallPpiPct, overallMeanPpi } = analysis;
-    if (activeSubjects.length === 0) {
+    const { asrDbs, ppiDbs, activeInFileOrder, subjectResults, groups, overallAsr, overallBaseline, overallPpiPct, overallMeanPpi } = analysis;
+    if (activeInFileOrder.length === 0) {
       showToast('내보낼 활성 개체가 없습니다.', 'error');
       return;
     }
 
-    // Sheet 1: ASR Summary
-    const asrRows = [
-      ['Stimulus_dB', ...activeSubjects.map(s => `${s.name} (${s.group})`), 'Mean', 'SD', 'SEM']
-    ];
-    for (const db of asrDbs) {
-      const ov = overallAsr[db];
-      asrRows.push([
-        db,
-        ...activeSubjects.map(s => {
-          const v = subjectResults.get(s.key).asrMap[db]?.mean;
-          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
-        }),
-        Number.isFinite(ov.mean) ? Math.round(ov.mean * 100) / 100 : '',
-        Number.isFinite(ov.sd) ? Math.round(ov.sd * 100) / 100 : '',
-        Number.isFinite(ov.sem) ? Math.round(ov.sem * 100) / 100 : ''
-      ]);
+    const r2 = (v) => Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
+    const byGroupSubjects = groups.flatMap(g => g.members);
+
+    function buildAsrSheetRows(subjList, includeGroupStats) {
+      const rows = [
+        ['Stimulus_dB', ...subjList.map(s => s.name), ...(includeGroupStats ? groups.flatMap(g => [`${g.name}_Mean`, `${g.name}_SEM`]) : []), 'All_Mean', 'All_SD', 'All_SEM'],
+        ['Code', ...subjList.map(s => s.code || ''), ...(includeGroupStats ? groups.flatMap(() => ['', '']) : []), '', '', ''],
+        ['Group', ...subjList.map(s => getEffectiveGroupName(s)), ...(includeGroupStats ? groups.flatMap(g => [g.name, g.name]) : []), 'ALL', 'ALL', 'ALL'],
+        ['Sex', ...subjList.map(s => s.sex || ''), ...(includeGroupStats ? groups.flatMap(() => ['', '']) : []), '', '', '']
+      ];
+      for (const db of asrDbs) {
+        const ov = overallAsr[db];
+        rows.push([
+          db,
+          ...subjList.map(s => r2(subjectResults.get(s.key).asrMap[db]?.mean)),
+          ...(includeGroupStats ? groups.flatMap(g => [r2(g.asrByDb[db]?.mean), r2(g.asrByDb[db]?.sem)]) : []),
+          r2(ov.mean), r2(ov.sd), r2(ov.sem)
+        ]);
+      }
+      return rows;
     }
 
-    // Sheet 2: PPI Summary
-    const ppiHeader = [
-      'Subject', 'Session', 'Chamber', 'Group', `ASR_${state.baselineDb}dB_${state.metric}`,
-      ...ppiDbs.map(db => `PPI_${db}dB_${state.metric}`),
-      ...ppiDbs.map(db => `PPI_${db}dB_Pct`),
-      'Mean_PPI_Pct'
-    ];
-    const ppiRows = [ppiHeader];
-    for (const s of activeSubjects) {
-      const res = subjectResults.get(s.key);
-      ppiRows.push([
-        s.name, s.sessionLabel || `Set ${s.sessionSet}`, s.chamberId, s.group,
-        Number.isFinite(res.baselineMean) ? Math.round(res.baselineMean * 100) / 100 : '',
-        ...ppiDbs.map(db => {
-          const v = res.ppiMap[db]?.mean;
-          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
-        }),
-        ...ppiDbs.map(db => {
-          const v = res.ppiPct[db];
-          return Number.isFinite(v) ? Math.round(v * 100) / 100 : '';
-        }),
-        Number.isFinite(res.meanPpiPct) ? Math.round(res.meanPpiPct * 100) / 100 : ''
+    function buildPpiSheetRows(subjList, includeGroupSummary) {
+      const header = [
+        'File', 'Subject', 'Code', 'Sex', 'Session', 'Chamber', 'Group',
+        `ASR_${state.baselineDb}dB_${state.metric}`,
+        ...ppiDbs.map(db => `PPI_${db}dB_${state.metric}`),
+        ...ppiDbs.map(db => `PPI_${db}dB_Pct`),
+        'Mean_PPI_Pct'
+      ];
+      const rows = [header];
+      for (const s of subjList) {
+        const res = subjectResults.get(s.key);
+        rows.push([
+          s.fileName, s.name, s.code || '', s.sex || '', s.sessionLabel || `Set ${s.sessionSet}`, s.chamberId, getEffectiveGroupName(s),
+          r2(res.baselineMean),
+          ...ppiDbs.map(db => r2(res.ppiMap[db]?.mean)),
+          ...ppiDbs.map(db => r2(res.ppiPct[db])),
+          r2(res.meanPpiPct)
+        ]);
+      }
+      if (includeGroupSummary) {
+        rows.push([]);
+        for (const g of groups) {
+          rows.push([
+            'GROUP_MEAN', g.name, `N=${g.members.length}`, '', '', '', g.name,
+            r2(g.baselineStats.mean),
+            ...ppiDbs.map(db => r2(g.ppiRawByDb[db]?.mean)),
+            ...ppiDbs.map(db => r2(g.ppiPctByDb[db]?.mean)),
+            r2(g.overallPpiStats.mean)
+          ]);
+          rows.push([
+            'GROUP_SEM', g.name, '', '', '', '', g.name,
+            r2(g.baselineStats.sem),
+            ...ppiDbs.map(db => r2(g.ppiRawByDb[db]?.sem)),
+            ...ppiDbs.map(db => r2(g.ppiPctByDb[db]?.sem)),
+            r2(g.overallPpiStats.sem)
+          ]);
+        }
+      }
+      rows.push([]);
+      rows.push([
+        'ALL_MEAN', '', `N=${subjList.length}`, '', '', '', '',
+        r2(overallBaseline.mean),
+        ...ppiDbs.map(() => ''),
+        ...ppiDbs.map(db => r2(overallPpiPct[db]?.mean)),
+        r2(overallMeanPpi.mean)
       ]);
+      rows.push([
+        'ALL_SEM', '', '', '', '', '', '',
+        r2(overallBaseline.sem),
+        ...ppiDbs.map(() => ''),
+        ...ppiDbs.map(db => r2(overallPpiPct[db]?.sem)),
+        r2(overallMeanPpi.sem)
+      ]);
+      return rows;
     }
-    ppiRows.push([
-      'Mean', '', '', '',
-      Number.isFinite(overallBaseline.mean) ? Math.round(overallBaseline.mean * 100) / 100 : '',
-      ...ppiDbs.map(() => ''),
-      ...ppiDbs.map(db => Number.isFinite(overallPpiPct[db]?.mean) ? Math.round(overallPpiPct[db].mean * 100) / 100 : ''),
-      Number.isFinite(overallMeanPpi.mean) ? Math.round(overallMeanPpi.mean * 100) / 100 : ''
-    ]);
-    ppiRows.push([
-      'SEM', '', '', '',
-      Number.isFinite(overallBaseline.sem) ? Math.round(overallBaseline.sem * 100) / 100 : '',
-      ...ppiDbs.map(() => ''),
-      ...ppiDbs.map(db => Number.isFinite(overallPpiPct[db]?.sem) ? Math.round(overallPpiPct[db].sem * 100) / 100 : ''),
-      Number.isFinite(overallMeanPpi.sem) ? Math.round(overallMeanPpi.sem * 100) / 100 : ''
-    ]);
+
+    // Serialize complete workspace state in <=28000-char chunks so Excel never truncates cells (32767 limit)
+    const snapshot = {
+      version: 2,
+      savedAt: new Date().toISOString(),
+      metric: state.metric,
+      baselineDb: state.baselineDb,
+      plotMode: state.plotMode,
+      errorBar: state.errorBar,
+      trimMode: state.trimMode,
+      sexMode: state.sexMode,
+      heatmap: state.heatmap,
+      groupOrder: state.groupOrder,
+      groupColors: state.groupColors,
+      subjectPlotOrder: state.subjectPlotOrder,
+      files: state.files,
+      subjects: state.subjects
+    };
+    const jsonStr = JSON.stringify(snapshot);
+    const CHUNK = 28000;
+    const stateRows = [['ChunkIndex', 'StateJSON_DoNotEdit']];
+    for (let i = 0, cIdx = 0; i < jsonStr.length; i += CHUNK, cIdx++) {
+      stateRows.push([cIdx, jsonStr.slice(i, i + CHUNK)]);
+    }
 
     const sheets = [
-      { name: 'ASR_Summary', rows: asrRows },
-      { name: 'PPI_Summary', rows: ppiRows }
+      { name: 'ASR_By_Group', rows: buildAsrSheetRows(byGroupSubjects, true) },
+      { name: 'PPI_By_Group', rows: buildPpiSheetRows(byGroupSubjects, true) },
+      { name: 'ASR_By_FileOrder', rows: buildAsrSheetRows(activeInFileOrder, false) },
+      { name: 'PPI_By_FileOrder', rows: buildPpiSheetRows(activeInFileOrder, false) },
+      { name: 'App_State', rows: stateRows }
     ];
 
     const files = [
@@ -2815,7 +2955,14 @@
           const txt = await file.text();
           matrix = parseCsvText(txt);
         }
+        if (matrix && matrix.__restoredState) {
+          restoreWorkspaceState(matrix.__restoredState, file.name);
+          continue;
+        }
         const info = ingestMatrix(file.name, matrix);
+        if (info.duplicateCount > 0) {
+          showToast(`⚠️ ${file.name}: 중복 스코어링 ${info.duplicateCount}행(${info.dupSessions.join(', ')})을 감지해 자동 제거했습니다.`, 'error');
+        }
         showToast(`${file.name} 불러오기 완료 (${info.sessions}개 세션 세트, 총 ${info.chambers}개체, ${info.rows}행)`, 'success');
       } catch (err) {
         showToast(`${file.name}: ${err.message || '파일 파싱 오류'}`, 'error');
@@ -2847,6 +2994,7 @@
     state.qcSubjectKey = null;
     state.groupOrder = [];
     state.groupColors = {};
+    state.subjectPlotOrder = [];
     syncBaselineOptions();
     renderAll();
     showToast('모든 데이터를 초기화했습니다.');
@@ -2856,6 +3004,33 @@
   document.getElementById('selBaseline').addEventListener('change', (e) => { state.baselineDb = parseFloat(e.target.value); renderAll(); });
   document.getElementById('selPlotMode').addEventListener('change', (e) => { state.plotMode = e.target.value; renderAll(); });
   document.getElementById('selErrorBar').addEventListener('change', (e) => { state.errorBar = e.target.value; renderAll(); });
+  function restoreWorkspaceState(snap, fileName) {
+    state.files = Array.isArray(snap.files) ? snap.files : [];
+    state.subjects = Array.isArray(snap.subjects) ? snap.subjects : [];
+    state.metric = snap.metric || 'mV_Max';
+    state.baselineDb = Number.isFinite(snap.baselineDb) ? snap.baselineDb : 120;
+    state.plotMode = snap.plotMode || 'overlay';
+    state.errorBar = snap.errorBar || 'sem';
+    state.trimMode = snap.trimMode || 'none';
+    state.sexMode = snap.sexMode || 'all';
+    state.heatmap = snap.heatmap !== undefined ? Boolean(snap.heatmap) : true;
+    state.groupOrder = Array.isArray(snap.groupOrder) ? snap.groupOrder : [];
+    state.groupColors = snap.groupColors && typeof snap.groupColors === 'object' ? snap.groupColors : {};
+    state.subjectPlotOrder = Array.isArray(snap.subjectPlotOrder) ? snap.subjectPlotOrder : state.subjects.map(x => x.key);
+    state.qcSubjectKey = state.subjects.length > 0 ? state.subjects[0].key : null;
+
+    document.getElementById('selMetric').value = state.metric;
+    document.getElementById('selPlotMode').value = state.plotMode;
+    document.getElementById('selErrorBar').value = state.errorBar;
+    document.getElementById('selTrim').value = state.trimMode;
+    document.getElementById('selSexMode').value = state.sexMode;
+    document.getElementById('chkHeatmap').checked = state.heatmap;
+    syncBaselineOptions();
+    renderAll();
+    showToast(`저장된 결과 파일(${fileName})에서 이전 작업 화면을 그대로 복원했습니다!`, 'success');
+  }
+
+  document.getElementById('selSexMode').addEventListener('change', (e) => { state.sexMode = e.target.value; renderAll(); });
   document.getElementById('selTrim').addEventListener('change', (e) => { state.trimMode = e.target.value; renderAll(); });
   document.getElementById('chkHeatmap').addEventListener('change', (e) => { state.heatmap = e.target.checked; renderAll(); });
   document.getElementById('selQcSubject').addEventListener('change', (e) => { state.qcSubjectKey = e.target.value; renderQcCharts(computeAnalysis()); });
