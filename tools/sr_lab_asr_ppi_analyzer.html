@@ -856,6 +856,32 @@
 
   let nextFileSeq = 1;
 
+  function syncNextFileSeq() {
+    let maxSeq = 0;
+    const scanId = (id) => {
+      const m = /^f_(\d+)/.exec(String(id || ''));
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+      }
+    };
+    state.files.forEach(f => scanId(f.id));
+    state.subjects.forEach(s => { scanId(s.fileId); scanId(s.key); });
+    if (nextFileSeq <= maxSeq) nextFileSeq = maxSeq + 1;
+  }
+
+  function generateUniqueFileId() {
+    syncNextFileSeq();
+    let candidate = 'f_' + (nextFileSeq++);
+    while (
+      state.files.some(f => f.id === candidate) ||
+      state.subjects.some(s => s.fileId === candidate)
+    ) {
+      candidate = 'f_' + (nextFileSeq++);
+    }
+    return candidate;
+  }
+
   // ==================== UTILITIES ====================
   function showToast(msg, type = 'info') {
     const c = document.getElementById('toastContainer');
@@ -1368,7 +1394,7 @@
       dedupedRecords.push(rec);
     }
 
-    const fileId = 'f_' + (nextFileSeq++);
+    const fileId = generateUniqueFileId();
     const byUnit = new Map();
     const sessionSetSet = new Set();
     let validRows = 0;
@@ -2459,6 +2485,11 @@
         const fid = btn.getAttribute('data-fid');
         state.files = state.files.filter(f => f.id !== fid);
         state.subjects = state.subjects.filter(s => s.fileId !== fid);
+        const remainingKeys = new Set(state.subjects.map(s => s.key));
+        state.subjectPlotOrder = state.subjectPlotOrder.filter(k => remainingKeys.has(k));
+        if (state.qcSubjectKey && !remainingKeys.has(state.qcSubjectKey)) {
+          state.qcSubjectKey = state.subjects.length > 0 ? state.subjects[0].key : null;
+        }
         syncBaselineOptions();
         renderAll();
       });
@@ -3007,6 +3038,17 @@
   function restoreWorkspaceState(snap, fileName) {
     state.files = Array.isArray(snap.files) ? snap.files : [];
     state.subjects = Array.isArray(snap.subjects) ? snap.subjects : [];
+    // Advance nextFileSeq past all restored IDs so newly added files never collide with restored files
+    nextFileSeq = 1;
+    syncNextFileSeq();
+    // Defensively ensure unique subject keys if an older snapshot had collisions
+    const seenKeys = new Set();
+    state.subjects.forEach((s, idx) => {
+      if (!s.key || seenKeys.has(s.key)) {
+        s.key = `${s.fileId || 'f_0'}_s_${s.sessionSet || '1'}_ch_${s.chamberId || idx}_${idx}`;
+      }
+      seenKeys.add(s.key);
+    });
     state.metric = snap.metric || 'mV_Max';
     state.baselineDb = Number.isFinite(snap.baselineDb) ? snap.baselineDb : 120;
     state.plotMode = snap.plotMode || 'overlay';
