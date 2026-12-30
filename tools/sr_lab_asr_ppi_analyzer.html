@@ -621,7 +621,7 @@
   <div class="brand">
     <div class="brand-icon">PPI</div>
     <div>
-      <div class="brand-title">SR-LAB ASR / PPI Analyzer</div>
+      <div class="brand-title">SR-LAB ASR / PPI Analyzer <span style="font-size:11px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 7px;border-radius:999px;vertical-align:middle;margin-left:4px;">v2.2</span></div>
       <div class="brand-sub">Windows 오프라인 지원 · 챔버별 ASR 평균 &amp; PPI(%) 자동 분석</div>
     </div>
   </div>
@@ -2548,18 +2548,26 @@
         subj.active = e.target.checked;
         renderAll();
       });
-      card.querySelector('.inp-subj-name').addEventListener('change', (e) => {
-        subj.name = e.target.value.trim() || `Ch ${subj.chamberId}`;
-        renderAll();
-      });
-      card.querySelector('.inp-subj-code').addEventListener('change', (e) => {
-        subj.code = e.target.value.trim();
-        renderAll();
-      });
-      card.querySelector('.inp-subj-group').addEventListener('change', (e) => {
-        subj.group = e.target.value.trim() || 'Default';
-        renderAll();
-      });
+      const refreshViewsKeepFocus = () => {
+        const a = computeAnalysis();
+        renderKpis(a);
+        renderAsrChart(a);
+        renderPpiChart(a);
+        renderAsrTable(a);
+        renderPpiTable(a);
+        renderQcCharts(a);
+      };
+      const inpName = card.querySelector('.inp-subj-name');
+      inpName.addEventListener('input', (e) => { subj.name = e.target.value.trim() || `Ch ${subj.chamberId}`; });
+      inpName.addEventListener('change', (e) => { subj.name = e.target.value.trim() || `Ch ${subj.chamberId}`; refreshViewsKeepFocus(); });
+
+      const inpCode = card.querySelector('.inp-subj-code');
+      inpCode.addEventListener('input', (e) => { subj.code = e.target.value.trim(); });
+      inpCode.addEventListener('change', (e) => { subj.code = e.target.value.trim(); refreshViewsKeepFocus(); });
+
+      const inpGrp = card.querySelector('.inp-subj-group');
+      inpGrp.addEventListener('input', (e) => { subj.group = e.target.value.trim() || 'Default'; });
+      inpGrp.addEventListener('change', (e) => { subj.group = e.target.value.trim() || 'Default'; refreshViewsKeepFocus(); });
       card.querySelector('.sel-subj-sex').addEventListener('change', (e) => {
         subj.sex = e.target.value;
         renderAll();
