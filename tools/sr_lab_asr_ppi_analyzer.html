@@ -621,7 +621,7 @@
   <div class="brand">
     <div class="brand-icon">PPI</div>
     <div>
-      <div class="brand-title">SR-LAB ASR / PPI Analyzer <span style="font-size:11px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 7px;border-radius:999px;vertical-align:middle;margin-left:4px;">v2.3</span></div>
+      <div class="brand-title">SR-LAB ASR / PPI Analyzer <span style="font-size:11px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 7px;border-radius:999px;vertical-align:middle;margin-left:4px;">v2.4</span></div>
       <div class="brand-sub">Windows 오프라인 지원 · 챔버별 ASR 평균 &amp; PPI(%) 자동 분석</div>
     </div>
   </div>
@@ -800,9 +800,15 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title">개체별 Raw Trial 분포 및 Habituation 확인</div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <label class="form-label" for="selQcSubject" style="margin:0;">개체 선택:</label>
-            <select id="selQcSubject" style="width:220px;"></select>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <label id="lblQcShowTrimmed" style="display:none;align-items:center;gap:5px;font-size:12px;color:#475569;cursor:pointer;user-select:none;">
+              <input type="checkbox" id="chkQcShowTrimmed" checked>
+              <span>제외된 점 ✕로 표시</span>
+            </label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <label class="form-label" for="selQcSubject" style="margin:0;">개체 선택:</label>
+              <select id="selQcSubject" style="width:220px;"></select>
+            </div>
           </div>
         </div>
         <div class="card-body">
@@ -849,6 +855,7 @@
     sexMode: 'all',        // 'all' | 'split' | 'M' | 'F'
     activeTab: 'charts',
     qcSubjectKey: null,
+    qcShowTrimmed: true,
     groupOrder: [],
     groupColors: {},
     subjectPlotOrder: []   // visual order for Individual plot only; state.subjects NEVER reorders!
@@ -914,6 +921,22 @@
   function fmt(val, dec = 1) {
     if (val === null || val === undefined || !Number.isFinite(val)) return '—';
     return val.toFixed(dec);
+  }
+
+  function getTrimmedIndexMap(trials, metric, trimMode) {
+    const excluded = new Map();
+    if (trimMode !== 'trim1') return excluded;
+    const valid = [];
+    trials.forEach((tr, idx) => {
+      const v = tr[metric];
+      if (Number.isFinite(v)) valid.push({ idx, v });
+    });
+    if (valid.length >= 4) {
+      valid.sort((a, b) => a.v - b.v || a.idx - b.idx);
+      excluded.set(valid[0].idx, 'min');
+      excluded.set(valid[valid.length - 1].idx, 'max');
+    }
+    return excluded;
   }
 
   function calcStats(arr, trimMode = 'none') {
@@ -2283,26 +2306,41 @@
     const subj = state.subjects.find(s => s.key === state.qcSubjectKey);
     if (!subj) return;
 
+    const lblShowTrim = document.getElementById('lblQcShowTrimmed');
+    if (lblShowTrim) lblShowTrim.style.display = state.trimMode === 'trim1' ? 'inline-flex' : 'none';
+
     const metric = state.metric;
+    const isTrim = state.trimMode === 'trim1';
+    const showTrimmed = state.qcShowTrimmed;
     const { asrDbs, ppiDbs } = analysis;
     const cats = [
       ...asrDbs.map(db => ({ type: 'ASR', db, label: `A${db}` })),
       ...ppiDbs.map(db => ({ type: 'PPI', db, label: `P${db}` }))
     ];
 
+    // Precompute per-category trials and trimmed indices
+    const catData = cats.map(c => {
+      const trials = subj.trials.filter(t => t.type === c.type && t.dB === c.db);
+      const trimMap = getTrimmedIndexMap(trials, metric, state.trimMode);
+      return { ...c, trials, trimMap };
+    });
+
     // 1. Condition Scatter
     const W = 560, H = 310;
-    const pad = { top: 18, right: 16, bottom: 44, left: 56 };
+    const pad = { top: 20, right: 16, bottom: 44, left: 56 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
     let maxV = 10;
-    for (const t of subj.trials) {
-      if (Number.isFinite(t[metric]) && t[metric] > maxV) maxV = t[metric];
+    for (const c of catData) {
+      c.trials.forEach((tr, ti) => {
+        if (isTrim && !showTrimmed && c.trimMap.has(ti)) return;
+        if (Number.isFinite(tr[metric]) && tr[metric] > maxV) maxV = tr[metric];
+      });
     }
     const yScale = niceScale(0, maxV * 1.08, 5);
     const yPos = (v) => pad.top + plotH - ((v - yScale.min) / (yScale.max - yScale.min)) * plotH;
-    const catW = plotW / Math.max(1, cats.length);
+    const catW = plotW / Math.max(1, catData.length);
 
     let svg1 = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;">`;
     svg1 += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
@@ -2312,24 +2350,43 @@
       svg1 += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#475569">${t}</text>`;
     }
 
-    cats.forEach((c, ci) => {
+    catData.forEach((c, ci) => {
       const cx = pad.left + catW * (ci + 0.5);
       const col = c.type === 'PPI' ? '#e11d48' : '#2563eb';
       svg1 += `<text x="${cx}" y="${pad.top + plotH + 18}" text-anchor="middle" font-size="10" font-weight="600" fill="${col}">${c.label}</text>`;
-      const trials = subj.trials.filter(t => t.type === c.type && t.dB === c.db);
-      const vals = trials.map(t => t[metric]);
+      const vals = c.trials.map(t => t[metric]);
       const st = calcStats(vals, state.trimMode);
-      trials.forEach((tr, ti) => {
-        const jitter = trials.length > 1 ? ((ti / (trials.length - 1)) - 0.5) * Math.min(catW * 0.55, 22) : 0;
+      c.trials.forEach((tr, ti) => {
+        const trimKind = c.trimMap.get(ti); // 'min' | 'max' | undefined
+        if (trimKind && !showTrimmed) return;
+        const jitter = c.trials.length > 1 ? ((ti / (c.trials.length - 1)) - 0.5) * Math.min(catW * 0.55, 22) : 0;
+        const px = cx + jitter;
+        const py = yPos(tr[metric]);
         const tipTitle = `${c.type} ${c.db} dB · Trial #${tr.trialNum}`;
         const tipLines = [`${metric}: ${fmt(tr[metric], 1)}`, `V_Start: ${tr.V_Start} | T_Max: ${tr.T_Max} ms`];
-        svg1 += `<circle cx="${(cx + jitter).toFixed(1)}" cy="${yPos(tr[metric]).toFixed(1)}" r="3.6" fill="${col}" fill-opacity="0.58" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+        if (trimKind) {
+          tipLines.push(`✕ 평균 계산에서 제외됨 (${trimKind === 'max' ? '최대값' : '최소값'})`);
+          const r = 3.5;
+          svg1 += `<g class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;">`;
+          svg1 += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5" fill="#ffffff" fill-opacity="0.7" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2 1.5"/>`;
+          svg1 += `<line x1="${(px - r).toFixed(1)}" y1="${(py - r).toFixed(1)}" x2="${(px + r).toFixed(1)}" y2="${(py + r).toFixed(1)}" stroke="#ef4444" stroke-width="1.6"/>`;
+          svg1 += `<line x1="${(px + r).toFixed(1)}" y1="${(py - r).toFixed(1)}" x2="${(px - r).toFixed(1)}" y2="${(py + r).toFixed(1)}" stroke="#ef4444" stroke-width="1.6"/>`;
+          svg1 += `</g>`;
+        } else {
+          svg1 += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.6" fill="${col}" fill-opacity="0.62" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+        }
       });
       if (Number.isFinite(st.mean)) {
         const my = yPos(st.mean);
         svg1 += `<line x1="${(cx - 10).toFixed(1)}" y1="${my.toFixed(1)}" x2="${(cx + 10).toFixed(1)}" y2="${my.toFixed(1)}" stroke="#0f172a" stroke-width="2.4"/>`;
       }
     });
+    if (isTrim) {
+      const legendText = showTrimmed
+        ? '● 포함됨 · ✕ 최대/최소 각 1개 제외됨 · — 절사평균'
+        : '최대·최소 각 1개 제외된 상태 (남은 Trial만 표시 · — 절사평균)';
+      svg1 += `<text x="${pad.left + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#64748b">${legendText}</text>`;
+    }
     svg1 += '</svg>';
     scatterEl.innerHTML = svg1;
     bindSvgTooltips(scatterEl);
@@ -2343,7 +2400,9 @@
       habEl.innerHTML = '<div class="empty-state"><p>기준 자극 Trial이 없습니다.</p></div>';
       return;
     }
-    const maxB = Math.max(10, ...baseTrials.map(t => t[metric]));
+    const baseTrimMap = getTrimmedIndexMap(baseTrials, metric, state.trimMode);
+    const visibleBaseVals = baseTrials.filter((_, i) => !(isTrim && !showTrimmed && baseTrimMap.has(i))).map(t => t[metric]);
+    const maxB = Math.max(10, ...(visibleBaseVals.length ? visibleBaseVals : baseTrials.map(t => t[metric])));
     const yS2 = niceScale(0, maxB * 1.1, 5);
     const yP2 = (v) => pad.top + plotH - ((v - yS2.min) / (yS2.max - yS2.min)) * plotH;
     const xP2 = (i) => pad.left + (baseTrials.length === 1 ? plotW / 2 : (i / (baseTrials.length - 1)) * plotW);
@@ -2355,16 +2414,32 @@
       svg2 += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0"/>`;
       svg2 += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#475569">${t}</text>`;
     }
-    const dPath = baseTrials.map((tr, i) => `${i === 0 ? 'M' : 'L'}${xP2(i).toFixed(1)},${yP2(tr[metric]).toFixed(1)}`).join(' ');
-    svg2 += `<path d="${dPath}" fill="none" stroke="#0d9488" stroke-width="2.4"/>`;
+    // Connect only non-excluded points when trim1 is active so line matches averaged trials
+    const keptPts = baseTrials.map((tr, i) => ({ tr, i })).filter(({ i }) => !baseTrimMap.has(i));
+    if (keptPts.length > 0) {
+      const dPath = keptPts.map(({ tr, i }, idx) => `${idx === 0 ? 'M' : 'L'}${xP2(i).toFixed(1)},${yP2(tr[metric]).toFixed(1)}`).join(' ');
+      svg2 += `<path d="${dPath}" fill="none" stroke="#0d9488" stroke-width="2.4"/>`;
+    }
     baseTrials.forEach((tr, i) => {
       const x = xP2(i), y = yP2(tr[metric]);
-      svg2 += `<text x="${x.toFixed(1)}" y="${pad.top + plotH + 18}" text-anchor="middle" font-size="10" fill="#475569">#${tr.trialNum}</text>`;
+      const trimKind = baseTrimMap.get(i);
+      svg2 += `<text x="${x.toFixed(1)}" y="${pad.top + plotH + 18}" text-anchor="middle" font-size="10" fill="${trimKind ? '#94a3b8' : '#475569'}">#${tr.trialNum}</text>`;
+      if (trimKind && !showTrimmed) return;
       const tipTitle = `ASR ${state.baselineDb} dB · ${i + 1}번째 (Trial #${tr.trialNum})`;
       const tipLines = [`${metric}: ${fmt(tr[metric], 1)}`, `V_Start: ${tr.V_Start} | T_Max: ${tr.T_Max} ms`];
-      svg2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.8" fill="#0d9488" stroke="#ffffff" stroke-width="1.5" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+      if (trimKind) {
+        tipLines.push(`✕ 평균 계산에서 제외됨 (${trimKind === 'max' ? '최대값' : '최소값'})`);
+        const r = 4.2;
+        svg2 += `<g class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;">`;
+        svg2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="2 1.5"/>`;
+        svg2 += `<line x1="${(x - r).toFixed(1)}" y1="${(y - r).toFixed(1)}" x2="${(x + r).toFixed(1)}" y2="${(y + r).toFixed(1)}" stroke="#ef4444" stroke-width="1.8"/>`;
+        svg2 += `<line x1="${(x + r).toFixed(1)}" y1="${(y - r).toFixed(1)}" x2="${(x - r).toFixed(1)}" y2="${(y + r).toFixed(1)}" stroke="#ef4444" stroke-width="1.8"/>`;
+        svg2 += `</g>`;
+      } else {
+        svg2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.8" fill="#0d9488" stroke="#ffffff" stroke-width="1.5" class="hover-pt" data-title="${escapeXml(tipTitle)}" data-lines="${escapeXml(JSON.stringify(tipLines))}" style="cursor:pointer;"/>`;
+      }
     });
-    svg2 += `<text x="${pad.left + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Session Trial Number (ASR ${state.baselineDb} dB)</text>`;
+    svg2 += `<text x="${pad.left + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Session Trial Number (ASR ${state.baselineDb} dB${isTrim ? ' · 최대/최소 제외' : ''})</text>`;
     svg2 += '</svg>';
     habEl.innerHTML = svg2;
     bindSvgTooltips(habEl);
@@ -3141,6 +3216,7 @@
   document.getElementById('selTrim').addEventListener('change', (e) => { state.trimMode = e.target.value; renderAll(); });
   document.getElementById('chkHeatmap').addEventListener('change', (e) => { state.heatmap = e.target.checked; renderAll(); });
   document.getElementById('selQcSubject').addEventListener('change', (e) => { state.qcSubjectKey = e.target.value; renderQcCharts(computeAnalysis()); });
+  document.getElementById('chkQcShowTrimmed').addEventListener('change', (e) => { state.qcShowTrimmed = e.target.checked; renderQcCharts(computeAnalysis()); });
 
   document.getElementById('btnSelectAll').addEventListener('click', () => {
     state.subjects.forEach(s => { s.active = true; });
