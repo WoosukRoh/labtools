@@ -621,7 +621,7 @@
   <div class="brand">
     <div class="brand-icon">PPI</div>
     <div>
-      <div class="brand-title">SR-LAB ASR / PPI Analyzer <span style="font-size:11px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 7px;border-radius:999px;vertical-align:middle;margin-left:4px;">v2.2</span></div>
+      <div class="brand-title">SR-LAB ASR / PPI Analyzer <span style="font-size:11px;font-weight:700;background:#1e3a5f;color:#93c5fd;padding:2px 7px;border-radius:999px;vertical-align:middle;margin-left:4px;">v2.3</span></div>
       <div class="brand-sub">Windows 오프라인 지원 · 챔버별 ASR 평균 &amp; PPI(%) 자동 분석</div>
     </div>
   </div>
@@ -957,14 +957,18 @@
     return { type: 'OTHER', dB: null, label: tid };
   }
 
-  function extractSessionSet(sessionId) {
+  function extractExplicitSessionSuffix(sessionId) {
     const raw = String(sessionId || '').trim();
-    if (!raw) return '1';
+    if (!raw) return null;
     const stripped = raw
       .replace(/(?:asr|ppi)/gi, '')
       .replace(/^[\s_-]+|[\s_-]+$/g, '')
       .replace(/[\s_-]{2,}/g, '_');
-    return stripped || '1';
+    return stripped || null;
+  }
+
+  function extractSessionSet(sessionId) {
+    return extractExplicitSessionSuffix(sessionId) || '1';
   }
 
   function naturalCompare(a, b) {
@@ -1394,21 +1398,74 @@
       dedupedRecords.push(rec);
     }
 
+    // Pass 3: Assign session sets sequentially (ASR followed by PPI = 1 set; preserves explicit ASR1..N / PPI1..N blocks too)
+    const blocks = [];
+    for (const rec of dedupedRecords) {
+      const lastBlock = blocks[blocks.length - 1];
+      const sameBlock = lastBlock && lastBlock.sessionId === rec.sessionId && lastBlock.type === rec.type;
+      if (!sameBlock) {
+        blocks.push({ sessionId: rec.sessionId, type: rec.type, recs: [rec] });
+      } else {
+        lastBlock.recs.push(rec);
+      }
+    }
+
+    let nextSeqSet = 1;
+    let lastAsrSet = null;
+    const asrSetsSeen = new Set();
+    for (const blk of blocks) {
+      const explicit = extractExplicitSessionSuffix(blk.sessionId);
+      let assigned;
+      if (blk.type === 'ASR') {
+        if (explicit && !asrSetsSeen.has(explicit)) {
+          assigned = explicit;
+          const n = parseInt(explicit, 10);
+          if (Number.isFinite(n) && n >= nextSeqSet) nextSeqSet = n + 1;
+        } else {
+          assigned = String(nextSeqSet++);
+        }
+        lastAsrSet = assigned;
+        asrSetsSeen.add(assigned);
+      } else {
+        // PPI block: match explicit ASR set if present, otherwise pair with the immediately preceding ASR block
+        if (explicit && asrSetsSeen.has(explicit)) {
+          assigned = explicit;
+        } else if (lastAsrSet !== null) {
+          assigned = lastAsrSet;
+        } else {
+          assigned = explicit || String(nextSeqSet++);
+        }
+      }
+      for (const r of blk.recs) r.assignedSet = assigned;
+    }
+
     const fileId = generateUniqueFileId();
     const byUnit = new Map();
+    const subjNameToUnitKey = new Map();
     const sessionSetSet = new Set();
     let validRows = 0;
 
     for (const rec of dedupedRecords) {
-      const sessionSet = extractSessionSet(rec.sessionId);
-      sessionSetSet.add(sessionSet);
-      const unitKey = `${sessionSet}::${rec.chamberId}`;
+      const sessionSet = rec.assignedSet || extractSessionSet(rec.sessionId);
+      const normSubj = rec.rawSubj ? rec.rawSubj.trim().toLowerCase() : '';
+      let unitKey;
+      if (normSubj && subjNameToUnitKey.has(normSubj)) {
+        // Same Subject name -> treat as the same mouse regardless of session/chamber label mismatch
+        unitKey = subjNameToUnitKey.get(normSubj);
+      } else {
+        unitKey = `${sessionSet}::${rec.chamberId}`;
+        if (normSubj) subjNameToUnitKey.set(normSubj, unitKey);
+      }
+
+      const existingUnit = byUnit.get(unitKey);
+      const effectiveSet = existingUnit ? existingUnit.sessionSet : sessionSet;
+      sessionSetSet.add(effectiveSet);
 
       const trialObj = {
         trialNum: rec.trialNum || (validRows + 1),
         trialId: rec.trialId,
         sessionId: rec.sessionId,
-        sessionSet,
+        sessionSet: effectiveSet,
         type: rec.type,
         dB: rec.dB,
         V_Start: rec.V_Start,
@@ -1417,9 +1474,9 @@
         mV_Avg: rec.mV_Avg
       };
 
-      if (!byUnit.has(unitKey)) {
+      if (!existingUnit) {
         byUnit.set(unitKey, {
-          sessionSet,
+          sessionSet: effectiveSet,
           chamberId: rec.chamberId,
           sessionIds: new Set(),
           rawSubj: rec.rawSubj,
